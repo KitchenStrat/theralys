@@ -90,4 +90,46 @@ describe("mergeSectionInput", () => {
   it("un champ vidé arrive `null` : il vaut « inchangé », pas une erreur", () => {
     expect(merged(contact, { type: "contact", note: null, title: "Contact" })).toEqual(contact);
   });
+
+  describe("point à garder visible de la photo", () => {
+    const framed: Section = { ...hero, imageFocus: { x: 31, y: 40 } } as Section;
+    const focusOf = (section: Section) => (section as { imageFocus?: unknown }).imageFocus;
+    const imageOf = (section: Section) => (section as { imageUrl?: string }).imageUrl;
+
+    it("est enregistré avec la photo, arrondi et borné", () => {
+      expect(focusOf(merged(hero, { ...hero, imageFocus: { x: 31.4, y: 40 } }))).toEqual({ x: 31, y: 40 });
+      expect(mergeSectionInput(hero, { ...hero, imageFocus: { x: 131, y: 40 } }).ok).toBe(false);
+      expect(mergeSectionInput(hero, { ...hero, imageFocus: "31% 40%" }).ok).toBe(false);
+    });
+
+    it("reste en place tant que l'éditeur le renvoie avec la même photo", () => {
+      expect(focusOf(merged(framed, { ...framed, title: "Autre titre" }))).toEqual({ x: 31, y: 40 });
+      // Envoi partiel, sans l'état de la photo : rien ne bouge
+      expect(focusOf(merged(framed, { type: "hero", title: "Autre titre" }))).toEqual({ x: 31, y: 40 });
+    });
+
+    it("tombe quand la photo est remplacée sans nouveau point, et suit la nouvelle photo quand il y en a un", () => {
+      const replaced = merged(framed, { type: "hero", imageUrl: "https://stockage.exemple/autre.jpg" });
+      expect(imageOf(replaced)).toBe("https://stockage.exemple/autre.jpg");
+      expect(focusOf(replaced)).toBeUndefined();
+      expect(focusOf(merged(framed, { type: "hero", imageUrl: "https://stockage.exemple/autre.jpg", imageFocus: { x: 60, y: 20 } }))).toEqual({ x: 60, y: 20 });
+    });
+
+    it("tombe quand la photo est retirée — et la photo retirée ne revient pas", () => {
+      // L'éditeur envoie un texte vide pour une photo retirée
+      const emptied = merged(framed, { ...framed, imageUrl: "", imageFocus: { x: 31, y: 40 } });
+      expect(emptied).not.toHaveProperty("imageUrl");
+      expect(focusOf(emptied)).toBeUndefined();
+      // Tel qu'il arrive réellement : le point, non défini, n'est même pas dans l'envoi
+      const sent = JSON.parse(JSON.stringify({ ...framed, imageUrl: "", imageFocus: undefined }));
+      const removed = merged(framed, sent);
+      expect(removed).not.toHaveProperty("imageUrl");
+      expect(focusOf(removed)).toBeUndefined();
+      expect(imageOf(removed)).toBeUndefined();
+    });
+
+    it("n'existe que sur les sections à photo", () => {
+      expect(merged(contact, { ...contact, imageFocus: { x: 1, y: 2 } })).toEqual(contact);
+    });
+  });
 });

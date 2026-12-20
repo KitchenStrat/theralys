@@ -1,4 +1,5 @@
 import type { GoogleAdsConversionLabels } from "./google-ads";
+import type { ImageFocus } from "./image-focus";
 /**
  * Contenu des pages : sections typées (jamais de HTML libre).
  * Permet l'édition structurée (Phase 2) et la régénération partielle par IA.
@@ -102,6 +103,8 @@ export type HeroSection = {
   title: string;
   paragraphs: string[];
   imageUrl?: string;
+  /** Point de la photo à garder visible sur tous les écrans (cf. `image-focus.ts`) */
+  imageFocus?: ImageFocus;
   /** Affiche le badge note Google (« 5/5 avis google ») */
   showGoogleRating?: boolean;
   ctaLabel?: string;
@@ -138,6 +141,8 @@ export type AboutSection = {
   title: string;
   paragraphs: string[];
   imageUrl?: string;
+  /** Point de la photo à garder visible sur tous les écrans (cf. `image-focus.ts`) */
+  imageFocus?: ImageFocus;
   /** Cartes infos pratiques (durée de séance, tarifs, remboursement…) */
   infoCards?: { icon?: string; title: string; text: string }[];
 };
@@ -162,6 +167,8 @@ export type FutureSection = {
   bullets: string[];
   ctaLabel?: string;
   imageUrl?: string;
+  /** Point de la photo à garder visible sur tous les écrans (cf. `image-focus.ts`) */
+  imageFocus?: ImageFocus;
 };
 
 /**

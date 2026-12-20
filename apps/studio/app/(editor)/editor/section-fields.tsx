@@ -20,6 +20,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Crosshair,
   Heading,
   ImageUp,
   Link2,
@@ -41,8 +42,10 @@ import {
   SECTION_LABELS,
   SECTION_LIMITS,
   futureBodyText,
+  imageFocusPosition,
   searchSectionIcons,
   specialtyIconFor,
+  type ImageFocus,
   type Section,
   type SectionIconCategory,
   type SectionIconName,
@@ -109,7 +112,8 @@ export function SectionFields({
           <ImageField
             label="Photo"
             value={section.imageUrl ?? ""}
-            onChange={(imageUrl) => onChange({ imageUrl: imageUrl || undefined })}
+            focus={section.imageFocus}
+            onChange={(imageUrl, imageFocus) => onChange({ imageUrl, imageFocus })}
           />
           <Field
             label="Texte du bouton"
@@ -326,7 +330,8 @@ export function SectionFields({
           <ImageField
             label="Photo (séance avec un(e) patient(e)…)"
             value={section.imageUrl ?? ""}
-            onChange={(imageUrl) => onChange({ imageUrl: imageUrl || undefined })}
+            focus={section.imageFocus}
+            onChange={(imageUrl, imageFocus) => onChange({ imageUrl, imageFocus })}
           />
           <Field
             label="Texte du bouton"
@@ -356,7 +361,8 @@ export function SectionFields({
           <ImageField
             label="Photo (votre portrait, votre cabinet…)"
             value={section.imageUrl ?? ""}
-            onChange={(imageUrl) => onChange({ imageUrl: imageUrl || undefined })}
+            focus={section.imageFocus}
+            onChange={(imageUrl, imageFocus) => onChange({ imageUrl, imageFocus })}
           />
           <GroupTitle>Cartes infos pratiques (durée, tarifs…)</GroupTitle>
           {cards.map((card, i) => (
@@ -1081,17 +1087,25 @@ function IconPickerPopover({
 
 /**
  * Photo d'une section : téléversement (avec recadrage au format) ou URL,
- * avec aperçu.
+ * avec aperçu. La photo porte un point à garder visible (`focus`) : il se
+ * choisit au recadrage, se règle ensuite avec « Ajuster le cadrage », et
+ * tombe dès que la photo change par une autre voie (adresse collée, retrait).
+ * Une photo retirée vaut `""` : c'est ce texte vide qui part à l'enregistrement
+ * — une valeur absente y voudrait dire « inchangée », et la photo reviendrait.
  */
 function ImageField({
   label,
   value,
+  focus,
   onChange,
   aspect = 4 / 5,
 }: {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  /** Point de la photo à garder visible sur tous les écrans */
+  focus?: ImageFocus;
+  /** La photo, et son point quand il vient d'être choisi (absent : aucun point) */
+  onChange: (value: string, focus?: ImageFocus) => void;
   /** Rapport largeur/hauteur du cadrage (défaut : portrait 4:5) */
   aspect?: number;
 }) {
@@ -1099,8 +1113,9 @@ function ImageField({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toCrop, setToCrop] = useState<File | null>(null);
+  const [adjusting, setAdjusting] = useState(false);
 
-  async function upload(file: File | Blob, name: string, type: string) {
+  async function upload(file: File | Blob, name: string, type: string, chosenFocus: ImageFocus) {
     setUploading(true);
     setError(null);
     try {
@@ -1112,7 +1127,7 @@ function ImageField({
         setError(data.error ?? "Téléversement impossible");
         return;
       }
-      onChange(data.url);
+      onChange(data.url, chosenFocus);
     } catch {
       setError("Téléversement impossible — réessayez.");
     } finally {
@@ -1124,7 +1139,13 @@ function ImageField({
   return (
     <Field label={label}>
       {value ? (
-        <img src={value} alt="" className="mb-2.5 h-32 w-full rounded-ds-sm object-cover ring-1 ring-ds-ink-200" />
+        <img
+          src={value}
+          alt=""
+          data-testid="photo-apercu"
+          className="mb-2.5 h-32 w-full rounded-ds-sm object-cover ring-1 ring-ds-ink-200"
+          style={{ objectPosition: imageFocusPosition(focus) }}
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -1137,6 +1158,11 @@ function ImageField({
         >
           {uploading ? "Envoi en cours…" : "Téléverser une photo"}
         </Button>
+        {value ? (
+          <Button type="button" variant="secondary" size="sm" icon={<Crosshair size={16} aria-hidden />} onClick={() => setAdjusting(true)}>
+            Ajuster le cadrage
+          </Button>
+        ) : null}
         {value ? (
           <Button type="button" variant="quiet" size="sm" icon={<X size={16} aria-hidden />} onClick={() => onChange("")}>
             Retirer
@@ -1155,15 +1181,24 @@ function ImageField({
       />
       {toCrop ? (
         <CropModal
-          file={toCrop}
-          aspect={aspect}
+          source={{ kind: "file", file: toCrop, aspect }}
           onCancel={() => {
             setToCrop(null);
             if (inputRef.current) inputRef.current.value = "";
           }}
-          onConfirm={(blob) => {
+          onConfirm={({ blob, focus: chosen }) => {
             setToCrop(null);
-            void upload(blob, "photo.jpg", "image/jpeg");
+            if (blob) void upload(blob, "photo.jpg", "image/jpeg", chosen);
+          }}
+        />
+      ) : null}
+      {adjusting && value ? (
+        <CropModal
+          source={{ kind: "url", url: value, focus }}
+          onCancel={() => setAdjusting(false)}
+          onConfirm={({ focus: chosen }) => {
+            setAdjusting(false);
+            onChange(value, chosen);
           }}
         />
       ) : null}

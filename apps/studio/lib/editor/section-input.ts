@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Section } from "@theralys/shared";
+import { normalizeImageFocus, type ImageFocus, type Section } from "@theralys/shared";
 
 /**
  * Contrôle de ce que l'éditeur envoie pour une section, avant la fusion avec
@@ -13,7 +13,8 @@ import type { Section } from "@theralys/shared";
  *   l'éditeur (`SECTION_LIMITS`), ils n'arrêtent que l'abus.
  * - Une image est une adresse `https://`, un chemin du site (`/…`) ou la photo
  *   embarquée du stockage de secours ; l'adresse déjà enregistrée passe telle
- *   quelle.
+ *   quelle. Son point à garder visible (`imageFocus`) la suit : il est retiré
+ *   quand la photo change sans qu'un nouveau point l'accompagne.
  * Fonction pure, sans accès à la base.
  */
 
@@ -47,6 +48,9 @@ function imageField(known: ReadonlySet<string>) {
     .refine((value) => value === "" || known.has(value) || IMAGE_SOURCE.test(value), "Image invalide");
 }
 
+/** Point de la photo à garder visible : deux pourcentages (cf. `ImageFocus`). */
+const focus = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) });
+
 const card = z.object({ icon: icon.optional(), title: short, text: text });
 
 function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, knownSlugs: ReadonlySet<string>) {
@@ -58,6 +62,7 @@ function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, know
         title: short,
         paragraphs: z.array(text).max(30),
         imageUrl: image,
+        imageFocus: focus,
         showGoogleRating: z.boolean(),
         ctaLabel: short,
         stats: z.array(z.object({ icon: icon.optional(), value: short, label: short })).max(10),
@@ -91,6 +96,7 @@ function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, know
         title: short,
         paragraphs: z.array(text).max(30),
         imageUrl: image,
+        imageFocus: focus,
         infoCards: z.array(card).max(20),
       });
     case "future":
@@ -102,6 +108,7 @@ function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, know
         bullets: z.array(text).max(40),
         ctaLabel: short,
         imageUrl: image,
+        imageFocus: focus,
       });
     case "reviews":
       return z.object({ title: short, intro: text });
@@ -181,6 +188,19 @@ export function mergeSectionInput(current: Section, incoming: unknown): SectionM
   if (!parsed.success) return { ok: false, field: parsed.error.issues[0]?.path.join(".") };
 
   const next = { ...current, ...parsed.data } as Section;
+  // Le point à garder visible appartient à une photo. L'éditeur envoie l'état complet de la section : une photo
+  // envoyée sans point n'en a pas (photo remplacée, point retiré) ; sans photo, pas de point non plus.
+  if (current.type === "hero" || current.type === "about" || current.type === "future") {
+    const target = next as { imageUrl?: string; imageFocus?: ImageFocus };
+    const point = normalizeImageFocus((parsed.data as { imageFocus?: unknown }).imageFocus);
+    if (point) target.imageFocus = point;
+    else if ("imageUrl" in raw) delete target.imageFocus;
+    // Photo retirée (texte vide) : ni photo ni point dans le contenu enregistré
+    if (!target.imageUrl) {
+      delete target.imageUrl;
+      delete target.imageFocus;
+    }
+  }
   if (raw.hidden === true) next.hidden = true;
   else delete next.hidden;
   return { ok: true, section: next };

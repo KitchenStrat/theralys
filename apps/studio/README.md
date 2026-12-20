@@ -43,6 +43,19 @@ cliquable (pont postMessage `hy:hello` / `hy:ready` / `hy:select` / `hy:focus` /
   ↑↓ des listes (`lib/editor/move-item.ts`), sélecteur d'icônes avec recherche
   (`searchSectionIcons`), horaires, note Google. Une section héritée de
   l'accueil (avis, contact d'une page de spécialité) renvoie vers l'accueil.
+- **Photos des sections** (haut de page, « avenir », à propos) : la photo
+  téléversée passe par l'outil de cadrage (`crop-modal.tsx`, géométrie pure et
+  testée dans `lib/editor/crop.ts`). Deux gestes : **cadrer** (glisser, zoom
+  autour du centre) — ce que montre le cadre 4:5 est exactement ce qui est
+  enregistré — puis **poser le repère** sur ce qui doit rester visible (le
+  visage). Le site n'affiche pas la photo dans un cadre de forme fixe : sa
+  colonne suit la hauteur du texte sur ordinateur, c'est un bandeau large sur
+  téléphone. La photo y est donc rognée, et calée sur ce repère
+  (`imageFocus`, `packages/shared/src/image-focus.ts`) pour ne jamais le
+  couper ; les deux aperçus de l'outil montrent les cas extrêmes. « Ajuster le
+  cadrage » règle le repère d'une photo déjà en place, sans la renvoyer. Le
+  repère suit sa photo : il tombe quand elle est remplacée ou retirée
+  (`lib/editor/section-input.ts`).
 - **Style** : inchangé (teinte, intensité, polices, coins, ambiance).
 
 Paramètres (modale) : Identité, Logo, Aperçu du lien, Icône du navigateur,

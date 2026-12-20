@@ -9,6 +9,7 @@ export type PublicReview = Pick<
 >;
 import {
   futureBodyText,
+  imageFocusPosition,
   isSectionVisible,
   reviewDateFr,
   sectionIconMarkup,
@@ -592,6 +593,8 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
           alt=""
           className="hy-kenburns h-full w-full object-cover"
           style={{
+            objectPosition: imageFocusPosition(section.imageFocus),
+            transformOrigin: imageFocusPosition(section.imageFocus),
             maskImage:
               "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 96%, transparent 98.5%)",
             WebkitMaskImage:
@@ -605,8 +608,9 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
         <img
           src={section.imageUrl}
           alt=""
-          className="max-h-[44vh] w-full object-cover object-top"
+          className="max-h-[44vh] w-full object-cover"
           style={{
+            objectPosition: imageFocusPosition(section.imageFocus, "top"),
             maskImage: "linear-gradient(to bottom, black 96%, transparent 98.5%)",
             WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 98.5%)",
           }}
@@ -801,6 +805,7 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
               alt=""
               className="max-h-[44vh] w-full object-cover"
               style={{
+                objectPosition: imageFocusPosition(section.imageFocus),
                 maskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
                 WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
               }}
@@ -812,6 +817,7 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
               alt=""
               className="h-full w-full object-cover"
               style={{
+                objectPosition: imageFocusPosition(section.imageFocus),
                 maskImage:
                   "linear-gradient(to left, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
                 WebkitMaskImage:
@@ -859,8 +865,9 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
           <img
             src={section.imageUrl}
             alt=""
-            className="max-h-[44vh] w-full object-cover object-top"
+            className="max-h-[44vh] w-full object-cover"
             style={{
+              objectPosition: imageFocusPosition(section.imageFocus, "top"),
               maskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
               WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
             }}
@@ -872,6 +879,7 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
             alt=""
             className="h-full w-full object-cover"
             style={{
+              objectPosition: imageFocusPosition(section.imageFocus),
               maskImage:
                 "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
               WebkitMaskImage:
