@@ -100,6 +100,32 @@ describe.skipIf(!enabled)("assistant du CRM sur une vraie base", () => {
     expect(await asks()).toHaveLength(3);
   });
 
+  it("réponse non relue, rédigée avant la dernière révision des connaissances : la même question la fait rédiger de nouveau, sur la même fiche", async () => {
+    const first = fakeAssistant([{ title: "Où le site est-il hébergé ?", category: "site", reply: "Ancienne réponse." }]);
+    await ask.askHarmony(db, rep, "Où est hébergé le site ?", { assistant: first.assistant, landing });
+    // L'assistant reçoit le fonctionnement technique du produit, tiré du code
+    expect(first.inputs[0]!.knowledge.technical).toContain("HÉBERGEMENT ET NOM DE DOMAINE");
+    expect(first.inputs[0]!.knowledge.technical).toContain("Vercel Inc.");
+    await db.update(schema.crmKnowledge).set({ updatedAt: new Date("2026-01-01T00:00:00Z") });
+    const second = fakeAssistant([{ title: "Peu importe", category: "site", reply: "Réponse rédigée avec les faits d'aujourd'hui." }]);
+    const outcome = await ask.askHarmony(db, admin, "Où est hébergé le site ?", { assistant: second.assistant, landing });
+    expect(second.inputs).toHaveLength(1);
+    expect(outcome).toMatchObject({ ok: true, origin: "known", entry: { question: "Où le site est-il hébergé ?", reply: "Réponse rédigée avec les faits d'aujourd'hui.", askedCount: 2 } });
+    expect(await entries()).toHaveLength(1);
+    // Rédigée à neuf : la question suivante est servie sans appel
+    const third = fakeAssistant([]);
+    expect(await ask.askHarmony(db, rep, "Où est hébergé le site ?", { assistant: third.assistant, landing })).toMatchObject({ ok: true, origin: "known", entry: { askedCount: 3 } });
+    expect(third.inputs).toHaveLength(0);
+  });
+
+  it("…une réponse validée par la direction n'est jamais rédigée de nouveau, quelle que soit sa date", async () => {
+    await store.saveValidatedEntry(db, admin.id, { question: "Où est hébergé le site ?", kind: "question", category: "site", reply: "Réponse de la direction.", details: "" });
+    await db.update(schema.crmKnowledge).set({ updatedAt: new Date("2026-01-01T00:00:00Z") });
+    const { assistant, inputs } = fakeAssistant([]);
+    expect(await ask.askHarmony(db, rep, "Où est hébergé le site ?", { assistant, landing })).toMatchObject({ ok: true, origin: "known", entry: { reply: "Réponse de la direction.", status: "validated" } });
+    expect(inputs).toHaveLength(0);
+  });
+
   it("question reconnue par l'assistant, fiche non relue : la nouvelle réponse remplace l'ancienne, sans seconde fiche", async () => {
     const first = fakeAssistant([{ title: "Le prix est-il trop élevé ?", reply: "Ancienne réponse." }]);
     await ask.askHarmony(db, rep, "C'est trop cher", { assistant: first.assistant, landing });

@@ -5,7 +5,9 @@
  * dans la base commune.
  *
  * - Une question déjà posée dans les mêmes mots est rendue sans appel au
- *   modèle.
+ *   modèle — sauf si sa réponse, jamais relue par la direction, date d'avant
+ *   la dernière révision de ce que sait l'assistant (`KNOWLEDGE_REVISED_AT`) :
+ *   elle est alors rédigée de nouveau, avec les faits d'aujourd'hui.
  * - Une question que l'assistant reconnaît comme déjà posée rejoint sa fiche :
  *   une réponse validée est rendue telle quelle, une réponse non relue est
  *   remplacée par la nouvelle.
@@ -20,6 +22,7 @@ import { loadLandingText } from "./landing";
 import { FALLBACK_CATEGORY, KNOWLEDGE_CATEGORIES, KNOWLEDGE_LIMITS, isKnowledgeCategory, questionKey, type KnowledgeStatus } from "./model";
 import { productFacts } from "./product";
 import { createAskedEntry, findAsked, getKnowledgeRow, promptMaterial, recordAsk, refreshUnvalidated, type KnowledgeRow } from "./store";
+import { KNOWLEDGE_REVISED_AT, technicalFacts } from "./technical";
 
 /** Par personne : de quoi tenir une journée d'appels, pas de quoi vider le budget du modèle. */
 export const ASK_RATE_LIMIT: RateLimitRule = { scope: "crm:ask", limit: 40, windowSeconds: 60 * 60 };
@@ -59,9 +62,10 @@ export async function askHarmony(db: Database, viewer: CrmViewer, rawQuestion: s
     return entry ? { ok: true, entry, origin } : { ok: false, error: FAILED };
   };
 
-  // Déjà posée dans ces mots : la fiche, sans rien demander au modèle
+  // Déjà posée dans ces mots : la fiche, sans rien demander au modèle — sauf réponse non relue, rédigée avant la dernière révision des connaissances
   const known = await findAsked(db, key);
-  if (known) {
+  const outdated = known !== null && known.status !== "validated" && known.updatedAt < KNOWLEDGE_REVISED_AT;
+  if (known && !outdated) {
     await recordAsk(db, known.id, viewer.id, question);
     return rendered(known.id, "known");
   }
@@ -78,12 +82,18 @@ export async function askHarmony(db: Database, viewer: CrmViewer, rawQuestion: s
       assistant.answer({
         question,
         categories: KNOWLEDGE_CATEGORIES,
-        knowledge: { product: productFacts(), landing, validated: material.validated },
+        knowledge: { product: productFacts(), technical: technicalFacts(), landing, validated: material.validated },
         existing: material.existing,
       }),
     );
     const status: KnowledgeStatus = answer.covered ? "ai" : "review";
     const category = isKnowledgeCategory(answer.category) ? answer.category : FALLBACK_CATEGORY;
+    if (known) {
+      // La même question, dont la réponse datait : rédigée de nouveau sur la même fiche
+      await refreshUnvalidated(db, known.id, { kind: answer.kind, category, reply: answer.reply, details: answer.details }, status);
+      await recordAsk(db, known.id, viewer.id, question);
+      return rendered(known.id, "known");
+    }
     const same = answer.sameAs ? material.byRef.get(answer.sameAs) : undefined;
     if (same) {
       if (same.status !== "validated") await refreshUnvalidated(db, same.id, { kind: answer.kind, category, reply: answer.reply, details: answer.details }, status);
