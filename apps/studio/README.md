@@ -43,19 +43,22 @@ cliquable (pont postMessage `hy:hello` / `hy:ready` / `hy:select` / `hy:focus` /
   ↑↓ des listes (`lib/editor/move-item.ts`), sélecteur d'icônes avec recherche
   (`searchSectionIcons`), horaires, note Google. Une section héritée de
   l'accueil (avis, contact d'une page de spécialité) renvoie vers l'accueil.
-- **Photos des sections** (haut de page, « avenir », à propos) : la photo
-  téléversée passe par l'outil de cadrage (`crop-modal.tsx`, géométrie pure et
-  testée dans `lib/editor/crop.ts`). Deux gestes : **cadrer** (glisser, zoom
-  autour du centre) — ce que montre le cadre 4:5 est exactement ce qui est
-  enregistré — puis **poser le repère** sur ce qui doit rester visible (le
-  visage). Le site n'affiche pas la photo dans un cadre de forme fixe : sa
-  colonne suit la hauteur du texte sur ordinateur, c'est un bandeau large sur
-  téléphone. La photo y est donc rognée, et calée sur ce repère
-  (`imageFocus`, `packages/shared/src/image-focus.ts`) pour ne jamais le
-  couper ; les deux aperçus de l'outil montrent les cas extrêmes. « Ajuster le
-  cadrage » règle le repère d'une photo déjà en place, sans la renvoyer. Le
-  repère suit sa photo : il tombe quand elle est remplacée ou retirée
-  (`lib/editor/section-input.ts`).
+- **Photos des sections** (haut de page, « avenir », à propos, questions
+  fréquentes) : sur le site, elles tiennent toutes dans le même cadre —
+  portrait 4:5, à une taille qui ne dépend que de l'écran (`SectionPhoto`,
+  `apps/sites/components/sections.tsx`). La photo téléversée passe par l'outil
+  de cadrage (`crop-modal.tsx`, géométrie pure et testée dans
+  `lib/editor/crop.ts`) : on la glisse et on la zoome derrière ce cadre, et ce
+  qu'il montre est exactement ce qui est enregistré et affiché — ni repère ni
+  aperçu. Une photo déjà en place d'une autre forme (adresse collée, photo
+  d'illustration) remplit le cadre du site : « Ajuster le cadrage », proposé
+  seulement dans ce cas (`fillsFrame`), pose un repère sur ce qui doit rester
+  visible (`imageFocus`, `packages/shared/src/image-focus.ts`) et montre le
+  résultat, sans renvoyer la photo. Le repère suit sa photo : il tombe quand
+  elle est remplacée ou retirée (`lib/editor/section-input.ts`).
+- **À propos** : la pastille au-dessus du titre s'accorde au genre du
+  praticien (« Votre praticienne », « Votre praticien », `practitionerBadge`) ;
+  le champ « Pastille au-dessus du titre » la remplace par un libellé libre.
 - **Style** : inchangé (teinte, intensité, polices, coins, ambiance).
 
 Paramètres (modale) : Identité, Logo, Aperçu du lien, Icône du navigateur,
@@ -227,6 +230,11 @@ le praticien paramètre lui-même sa campagne. Onglets
   jauge, demande, budget conseillé et check-list des points de préparation
   (bloquants d'abord, liens vers Fiche Google, l'éditeur ou l'onglet
   Paramétrage).
+  Une analyse ne compte dans le quota que si les données du fournisseur
+  sont arrivées (`adsAnalysisCounts`) : un refus de DataForSEO — solde du
+  compte épuisé (HTTP 402, statuts 40200 / 40201), requête rejetée — n'est ni
+  décompté ni facturé au budget, et le message le dit (« le compte Harmony
+  chez le fournisseur doit être rechargé »).
 - **Mots-clés** (`keywords-tab.tsx`) : groupes par intention (volume, CPC €,
   concurrence, correspondance, badges « cœur » et « suivi »), négatifs,
   boutons Copier au format Google Ads (`lib/google-ads/clipboard.ts` :

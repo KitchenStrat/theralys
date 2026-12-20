@@ -20,12 +20,25 @@ sections stockées en base.
   chaque section porte `data-hy-section` (index dans `page.sections`),
   `data-hy-shared` (section héritée de l'accueil) et `data-hy-label` pour
   l'éditeur du studio (`editor-bridge.tsx`, rendu uniquement dans l'aperçu
-  authentifié). Icônes des encarts : `SECTION_ICON_SVG` partagé.
+  authentifié). Icônes des encarts : `SECTION_ICON_SVG` partagé. Les photos
+  de section (accueil, projection, à propos, questions fréquentes) passent
+  toutes par `SectionPhoto` : un cadre portrait 4:5 dont la taille ne dépend
+  que de l'écran — jamais de la hauteur du texte ; sans photo, le même cadre
+  en dégradé. La section Contact, sur fond clair, montre une fiche par
+  cabinet (`lib/cabinets.ts` → `sitePlaces` : fiche Google ou adresse du
+  contact, puis cabinets supplémentaires), avec des onglets quand il y en a
+  plusieurs (`cabinet-tabs.tsx`). `fallback-image.tsx` remplace toute image
+  qui ne se charge pas (photo de fiche Google expirée…) par un repli.
+- `app/[site]/blog/page.tsx` — liste du blog : filtres par thème (`?theme=`,
+  une pastille par spécialité qui a des articles), cartes sur trois colonnes
+  (`article-card.tsx`), douze par page (`?page=`) ; logique pure et testée
+  dans `lib/blog-list.ts`. L'adresse de référence reste `/blog`.
 - `components/site-header.tsx` + `mobile-nav.tsx` — ancres limitées aux
   sections de l'accueil existantes et visibles (`lib/nav.ts`), menu mobile ;
-  `site-footer.tsx` — cabinets, téléphone, liens (spécialités, blog, pages
-  légales), réseaux sociaux (`theme.social`), texte et informations
-  complémentaires (`theme.footer`), « Gérer les cookies ».
+  `site-footer.tsx` — nom du site et boutons de rendez-vous, une carte par
+  cabinet (photo, adresse, itinéraire), réseaux sociaux en liste
+  (`theme.social`), liens (spécialités, blog, pages légales), texte et
+  informations complémentaires (`theme.footer`), « Gérer les cookies ».
 - `middleware.ts` — purge puis pose les en-têtes `x-hy-preview` (aperçu de
   l'éditeur, jeton signé) et `x-hy-site` : jamais de confiance aux valeurs
   entrantes.
