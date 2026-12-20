@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type DragEvent } from "react";
 import { clsx } from "clsx";
-import { ChevronRight, CircleX, EllipsisVertical, Plus, Trash2, TriangleAlert, Trophy, UserRound, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleX, EllipsisVertical, Plus, Trash2, TriangleAlert, Trophy, UserRound, X } from "lucide-react";
 import { Button, Input, Label, Modal } from "@theralys/ui";
-import type { ContactListRow, PipelineColumn, StageSummary } from "@/lib/crm/data";
+import type { ContactListRow, PipelineColumn } from "@/lib/crm/data";
 import { PIPELINE_COLUMN_LIMIT, filtersHref, type CrmFilters } from "@/lib/crm/filters";
 import { dueLabel, euros } from "@/lib/crm/format";
-import { CRM_STAGES, STAGE_META, contactMonthlyValue, displayName, type CrmStage } from "@/lib/crm/model";
+import { CRM_STAGES, OPEN_STAGES, PIPELINE_VISIBLE_COUNT, STAGE_META, STAGE_TASKS, contactMonthlyValue, displayName, stageNeedsSchedule, stageOf, type CrmStage } from "@/lib/crm/model";
 import { STAGE_COLOR } from "@/lib/crm/stage-style";
 import { deleteContact, restoreFromTrash, setStage } from "./actions";
+import { ScheduleModal } from "./schedule-modal";
 import { Avatar, StageIcon } from "./ui";
 
 /** Où une carte peut être lâchée : une étape, ou la corbeille. */
@@ -45,12 +46,25 @@ export function projectMoves(columns: PipelineColumn[], moves: Record<string, Ta
   return board;
 }
 
+/** Heure d'une relance ou d'un rendez-vous, vue de Paris : « 14:30 ». */
+const TIME = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+
+/** Largeur des colonnes : en plein écran, les cases jusqu'à « R1 » tiennent côte à côte ; les suivantes défilent sur le côté. */
+const COLUMN_GAP_REM = 0.375;
+const COLUMN_WIDTH = `max(12.5rem, calc((100% - ${(PIPELINE_VISIBLE_COUNT - 1) * COLUMN_GAP_REM}rem) / ${PIPELINE_VISIBLE_COUNT}))`;
+
 /**
- * Pipeline : une colonne par étape en cours du cycle de vente. Une affaire
- * avance en glissant sa carte d'une colonne à l'autre ; pendant le geste, trois
- * zones apparaissent en bas de l'écran pour la supprimer, la marquer perdue ou
- * gagnée. Le menu de la carte fait la même chose au clavier et sur écran
- * tactile. Une carte supprimée part à la corbeille, d'où elle se restaure.
+ * Pipeline : une colonne par case du cycle de vente, de « À contacter » à
+ * « Résiliation ». En plein écran, les six premières (jusqu'à « R1 ») sont
+ * visibles ; les suivantes se découvrent en faisant défiler le tableau sur le
+ * côté (flèches, molette, ou en approchant une carte du bord pendant qu'on la
+ * tient). Une affaire avance en glissant sa carte d'une colonne à l'autre ;
+ * pendant le geste, des zones apparaissent en bas de l'écran pour la
+ * supprimer, la classer « Pas intéressé » ou la signer. Entrer dans « À
+ * rappeler 1, 2, 3 » ou « R1 » ouvre une fenêtre pour noter la date et
+ * l'heure de la relance ou du rendez-vous. Le menu de la carte fait la même
+ * chose au clavier et sur écran tactile. Une carte supprimée part à la
+ * corbeille, d'où elle se restaure.
  *
  * `canDelete` : la suppression (zone, menu) n'est proposée qu'à l'admin, et
  * le serveur la refuse à tout autre. `owners` : noms des commerciaux, pour
@@ -58,7 +72,6 @@ export function projectMoves(columns: PipelineColumn[], moves: Record<string, Ta
  */
 export function PipelineBoard({
   columns,
-  summary,
   now,
   filters,
   canDelete,
@@ -66,7 +79,6 @@ export function PipelineBoard({
   onAdd,
 }: {
   columns: PipelineColumn[];
-  summary: StageSummary[];
   now: Date;
   filters: CrmFilters;
   canDelete: boolean;
@@ -83,7 +95,11 @@ export function PipelineBoard({
   const [party, setParty] = useState(0);
   const [lost, setLost] = useState<{ id: string; name: string } | null>(null);
   const [reason, setReason] = useState("");
+  // Carte en attente de sa date : elle ne change de case qu'une fois la date notée
+  const [scheduling, setScheduling] = useState<{ id: string; name: string; stage: CrmStage } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [scrollEdge, setScrollEdge] = useState<{ start: boolean; end: boolean }>({ start: true, end: false });
   const timers = useRef<{ notice?: ReturnType<typeof setTimeout>; landed?: ReturnType<typeof setTimeout>; party?: ReturnType<typeof setTimeout> }>({});
 
   // Un déplacement confirmé par le serveur (la carte y est à sa nouvelle étape, ou a quitté le tableau) n'a plus à être simulé
@@ -104,11 +120,23 @@ export function PipelineBoard({
   }, []);
 
   const board = useMemo(() => projectMoves(columns, moves), [columns, moves]);
-  const cards = useMemo(() => columns.flatMap((column) => column.cards), [columns]);
-  const leaving = (stage: CrmStage) => Object.entries(moves).filter(([id, target]) => target === stage && cards.some((card) => card.id === id)).length;
-  const closed = (stage: CrmStage) => (summary.find((entry) => entry.stage === stage)?.count ?? 0) + leaving(stage);
-  const openCount = board.reduce((total, column) => total + column.count, 0);
-  const openValue = board.reduce((total, column) => total + column.monthlyValue, 0);
+  const open = board.filter((column) => OPEN_STAGES.includes(column.stage));
+  const openCount = open.reduce((total, column) => total + column.count, 0);
+  const openValue = open.reduce((total, column) => total + column.monthlyValue, 0);
+  const signed = board.find((column) => column.stage === "won");
+
+  /** Où en est le défilement latéral : sert à griser les flèches en bout de course. */
+  const readScroll = () => {
+    const element = scroller.current;
+    if (!element) return;
+    setScrollEdge({ start: element.scrollLeft <= 2, end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 2 });
+  };
+  useEffect(readScroll, [columns]);
+  /** Fait défiler le tableau d'un écran de cases, vers les étapes suivantes ou précédentes. */
+  const scrollBy = (direction: 1 | -1) => {
+    const element = scroller.current;
+    if (element) element.scrollBy({ left: direction * element.clientWidth * 0.9, behavior: "smooth" });
+  };
 
   /** Affiche un message flottant, qui s'efface de lui-même. */
   const announce = (next: Notice) => {
@@ -118,7 +146,7 @@ export function PipelineBoard({
   };
   const forget = (id: string) => setMoves((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
 
-  const move = (card: ContactListRow, stage: CrmStage, lostReason?: string) => {
+  const move = (card: ContactListRow, stage: CrmStage, options: { lostReason?: string; scheduledAt?: string } = {}) => {
     setMoves((current) => ({ ...current, [card.id]: stage }));
     if (stage === "won") {
       // Une affaire gagnée se fête : confettis et message, sans attendre le serveur
@@ -132,7 +160,7 @@ export function PipelineBoard({
       timers.current.landed = setTimeout(() => setLanded(null), 800);
     }
     startMove(async () => {
-      const result = await setStage({ id: card.id, stage, lostReason });
+      const result = await setStage({ id: card.id, stage, lostReason: options.lostReason, scheduledAt: options.scheduledAt });
       if (!result.ok) {
         setError(result.error);
         forget(card.id);
@@ -170,10 +198,13 @@ export function PipelineBoard({
     } else if (stage === "lost") {
       setReason("");
       setLost({ id: card.id, name: displayName(card) });
+    } else if (stageNeedsSchedule(stage)) {
+      // « À rappeler » et « R1 » : la date de la relance ou du rendez-vous d'abord
+      setScheduling({ id: card.id, name: displayName(card), stage });
     } else move(card, stage);
   };
 
-  /** Gestes communs aux colonnes et aux zones « Supprimer », « Perdu » et « Gagné ». */
+  /** Gestes communs aux colonnes et aux zones « Supprimer », « Pas intéressé » et « Signature ». */
   const target = (stage: Target) => ({
     onDragOver: (event: DragEvent<HTMLElement>) => {
       // Seules nos cartes se déposent ici (elles portent leur identifiant en texte)
@@ -181,6 +212,13 @@ export function PipelineBoard({
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       setOver(stage);
+      // Près d'un bord du tableau, la carte tenue le fait défiler vers les cases cachées
+      const element = scroller.current;
+      if (element && stage !== "trash") {
+        const bounds = element.getBoundingClientRect();
+        if (event.clientX > bounds.right - 90) element.scrollLeft += 24;
+        else if (event.clientX < bounds.left + 90) element.scrollLeft -= 24;
+      }
     },
     onDragLeave: (event: DragEvent<HTMLElement>) => {
       // Passer d'un enfant à l'autre de la même zone n'est pas en sortir
@@ -206,29 +244,35 @@ export function PipelineBoard({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="text-sm text-ink-700">
           <span className="font-semibold text-ink-900">
             {openCount.toLocaleString("fr-FR")} affaire{openCount > 1 ? "s" : ""} en cours
           </span>
           {openValue > 0 ? <span className="tabular-nums"> · {euros(openValue)} par mois</span> : null}
+          {signed && signed.count > 0 ? (
+            <span className="tabular-nums">
+              {" "}
+              · {signed.count.toLocaleString("fr-FR")} signature{signed.count > 1 ? "s" : ""}
+            </span>
+          ) : null}
         </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href={filtersHref({ ...filters, view: "liste", stages: ["won"], page: 1 })} className="inline-flex items-center gap-1.5 font-medium text-ink-700 underline-offset-4 hover:text-primary-700 hover:underline pointer-coarse:min-h-11">
-            <StageIcon stage="won" size="xs" />
-            Gagnées · <span key={closed("won")} className="crm-count tabular-nums">{closed("won").toLocaleString("fr-FR")}</span>
-          </Link>
-          <Link href={filtersHref({ ...filters, view: "liste", stages: ["lost"], page: 1 })} className="inline-flex items-center gap-1.5 font-medium text-ink-700 underline-offset-4 hover:text-primary-700 hover:underline pointer-coarse:min-h-11">
-            <StageIcon stage="lost" size="xs" />
-            Perdues · <span key={closed("lost")} className="crm-count tabular-nums">{closed("lost").toLocaleString("fr-FR")}</span>
-          </Link>
-        </p>
+        {/* Les cases après « R1 » sont sur le côté : ces flèches y mènent */}
+        <div className="flex items-center gap-2 text-sm text-ink-700" role="group" aria-label="Faire défiler les étapes">
+          <span className="hidden sm:inline">{scrollEdge.end ? "Étapes précédentes" : `Étapes suivantes : ${STAGE_META[CRM_STAGES[PIPELINE_VISIBLE_COUNT]!].label} à ${STAGE_META[CRM_STAGES[CRM_STAGES.length - 1]!].label}`}</span>
+          <button type="button" onClick={() => scrollBy(-1)} disabled={scrollEdge.start} aria-label="Étapes précédentes" className="grid h-9 w-9 place-items-center rounded-full border border-cream-300 bg-white text-ink-700 transition hover:border-primary-300 hover:text-primary-700 disabled:opacity-40 disabled:hover:border-cream-300 disabled:hover:text-ink-700 pointer-coarse:h-11 pointer-coarse:w-11">
+            <ChevronLeft size={17} aria-hidden />
+          </button>
+          <button type="button" onClick={() => scrollBy(1)} disabled={scrollEdge.end} aria-label="Étapes suivantes" className="grid h-9 w-9 place-items-center rounded-full border border-cream-300 bg-white text-ink-700 transition hover:border-primary-300 hover:text-primary-700 disabled:opacity-40 disabled:hover:border-cream-300 disabled:hover:text-ink-700 pointer-coarse:h-11 pointer-coarse:w-11">
+            <ChevronRight size={17} aria-hidden />
+          </button>
+        </div>
       </div>
 
       {/* Répartition des affaires en cours entre les étapes : les colonnes, juste dessous, en sont la légende */}
       {openCount > 0 ? (
-        <div className="crm-funnel mt-2.5" role="img" aria-label={`Répartition des affaires en cours : ${board.filter((column) => column.count > 0).map((column) => `${STAGE_META[column.stage].label} ${column.count}`).join(", ")}`}>
-          {board
+        <div className="crm-funnel mt-2.5" role="img" aria-label={`Répartition des affaires en cours : ${open.filter((column) => column.count > 0).map((column) => `${STAGE_META[column.stage].label} ${column.count}`).join(", ")}`}>
+          {open
             .filter((column) => column.count > 0)
             .map((column, index) => (
               <span key={column.stage} title={`${STAGE_META[column.stage].label} : ${column.count.toLocaleString("fr-FR")} affaire${column.count > 1 ? "s" : ""} (${Math.round((column.count / openCount) * 100)} %)`} style={{ ...stageVar(column.stage), flexGrow: column.count, "--i": index } as CSSProperties} />
@@ -236,15 +280,15 @@ export function PipelineBoard({
         </div>
       ) : null}
 
-      {/* Le tableau sort de la colonne centrale et prend la largeur de l'écran : ses six étapes tiennent côte à côte
-          sur un écran d'ordinateur, et une carte se glisse de la première à la dernière sans faire défiler */}
-      <div className="mx-[calc((100%-100vw)/2+1.5rem)] mt-3 overflow-x-auto pb-4">
+      {/* Le tableau sort de la colonne centrale et prend la largeur de l'écran : les six premières cases (jusqu'à
+          « R1 ») y tiennent côte à côte, les sept suivantes défilent sur le côté */}
+      <div ref={scroller} onScroll={readScroll} data-testid="crm-pipeline" className="mx-[calc((100%-100vw)/2+1.5rem)] mt-3 overflow-x-auto scroll-smooth pb-4">
         <div className="flex gap-1.5">
           {board.map((column, index) => {
             const meta = STAGE_META[column.stage];
             const isOver = over === column.stage && held !== undefined && held.stage !== column.stage;
             return (
-              <section key={column.stage} aria-label={`${meta.label} : ${column.count} affaire${column.count > 1 ? "s" : ""}`} {...target(column.stage)} style={stageVar(column.stage)} className="flex min-w-56 flex-1 basis-0 flex-col">
+              <section key={column.stage} data-stage={column.stage} aria-label={`${meta.label} : ${column.count} affaire${column.count > 1 ? "s" : ""}`} {...target(column.stage)} style={{ ...stageVar(column.stage), flex: `0 0 ${COLUMN_WIDTH}` }} className="flex min-w-0 flex-col">
                 <header className={clsx("relative bg-white pt-2.5 pr-6 pb-3", index === 0 ? "pl-4" : "pl-7")} style={{ clipPath: index === 0 ? CHEVRON_FIRST : CHEVRON }}>
                   <div className="flex items-center gap-2">
                     <StageIcon stage={column.stage} />
@@ -330,7 +374,7 @@ export function PipelineBoard({
             className={clsx("crm-dropzone flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed py-4 text-sm font-semibold", over === "lost" ? "border-danger-500 bg-danger-500 text-white" : "border-danger-500/60 bg-danger-100 text-danger-500")}
           >
             <CircleX size={17} aria-hidden />
-            Perdu
+            {STAGE_META.lost.label}
           </div>
           <div
             {...target("won")}
@@ -339,7 +383,7 @@ export function PipelineBoard({
             className={clsx("crm-dropzone flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed py-4 text-sm font-semibold", over === "won" ? "border-success-500 bg-success-500 text-white" : "border-success-500/60 bg-success-100 text-success-500")}
           >
             <Trophy size={17} aria-hidden />
-            Gagné
+            {STAGE_META.won.label}
           </div>
         </div>
       ) : null}
@@ -360,7 +404,7 @@ export function PipelineBoard({
                   <StageIcon stage="won" size="md" />
                 </span>
                 <span>
-                  <span className="block font-semibold">Affaire gagnée</span>
+                  <span className="block font-semibold">Affaire signée</span>
                   <span className="block text-ink-700">{notice.name} passe en client.</span>
                 </span>
               </>
@@ -388,7 +432,7 @@ export function PipelineBoard({
       <Modal
         open={lost !== null}
         onClose={() => setLost(null)}
-        title="Marquer comme perdu"
+        title={`Classer « ${STAGE_META.lost.label} »`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setLost(null)}>
@@ -398,21 +442,32 @@ export function PipelineBoard({
               variant="danger"
               onClick={() => {
                 const card = lost ? board.flatMap((column) => column.cards).find((entry) => entry.id === lost.id) : undefined;
-                if (card) move(card, "lost", reason.trim() || undefined);
+                if (card) move(card, "lost", { lostReason: reason.trim() || undefined });
                 setLost(null);
               }}
             >
-              Marquer comme perdu
+              Classer « {STAGE_META.lost.label} »
             </Button>
           </>
         }
       >
-        <p className="text-sm text-ink-700">{lost?.name} sort du pipeline. Vous pourrez remettre l&apos;affaire en jeu depuis sa fiche.</p>
+        <p className="text-sm text-ink-700">{lost?.name} ne donne pas suite. Vous pourrez remettre l&apos;affaire en jeu en déplaçant sa carte.</p>
         <div className="mt-4">
           <Label htmlFor="crm-lost-reason">Motif (facultatif)</Label>
           <Input id="crm-lost-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Trop cher, pas le moment, a choisi un concurrent…" maxLength={200} />
         </div>
       </Modal>
+
+      <ScheduleModal
+        stage={scheduling?.stage ?? null}
+        subject={scheduling?.name ?? ""}
+        onCancel={() => setScheduling(null)}
+        onConfirm={(scheduledAt) => {
+          const card = scheduling ? board.flatMap((column) => column.cards).find((entry) => entry.id === scheduling.id) : undefined;
+          if (card && scheduling) move(card, scheduling.stage, { scheduledAt });
+          setScheduling(null);
+        }}
+      />
     </div>
   );
 }
@@ -444,7 +499,10 @@ function PipelineCard({
   onMove: (target: Target) => void;
 }) {
   const name = displayName(card);
-  const due = card.nextActionAt ? dueLabel(new Date(card.nextActionAt), now) : null;
+  const day = card.nextActionAt ? dueLabel(new Date(card.nextActionAt), now) : null;
+  // Une relance ou un rendez-vous a une heure : elle se lit sur la carte
+  const timed = card.nextActionAt && card.nextAction && STAGE_TASKS.includes(card.nextAction);
+  const due = day && timed ? { ...day, text: `${day.text} · ${TIME.format(new Date(card.nextActionAt!))}` } : day;
   const value = contactMonthlyValue(card);
   const context = [card.company && card.company !== name ? card.company : "", card.profession, card.city].filter(Boolean).join(" · ");
   return (
@@ -503,9 +561,9 @@ function PipelineCard({
           className="absolute inset-0 cursor-pointer opacity-0"
         >
           <option value="">Déplacer vers…</option>
-          {CRM_STAGES.filter((stage) => stage !== card.stage).map((stage) => (
+          {CRM_STAGES.filter((stage) => stage !== stageOf(card.stage)).map((stage) => (
             <option key={stage} value={stage}>
-              {stage === "won" ? "Gagné" : STAGE_META[stage].label}
+              {STAGE_META[stage].label}
             </option>
           ))}
           {canDelete ? <option value="trash">Supprimer</option> : null}

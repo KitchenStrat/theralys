@@ -11,11 +11,12 @@ import type { CrmViewer } from "@/lib/crm/access";
 import type { ContactDetail } from "@/lib/crm/data";
 import { EMPTY_FILTERS, UNASSIGNED, filtersHref } from "@/lib/crm/filters";
 import { dateInputValue, dateTime, dueDateFromInput, dueLabel, euros, shortDate } from "@/lib/crm/format";
-import { ACTIVITY_LABELS, CRM_STAGES, LOGGABLE_KINDS, STAGE_META, contactMonthlyValue, displayName, isPeriodInterest, isPlanInterest, isTrashed, sourceLabel, stageOf, type ActivityKind, type CrmStage, type LoggableKind } from "@/lib/crm/model";
+import { ACTIVITY_LABELS, CRM_STAGES, LOGGABLE_KINDS, STAGE_META, contactMonthlyValue, displayName, isPeriodInterest, isPlanInterest, isTrashed, sourceLabel, stageNeedsSchedule, stageOf, type ActivityKind, type CrmStage, type LoggableKind } from "@/lib/crm/model";
 import { departmentOf, formatPhone } from "@/lib/crm/normalize";
 import type { RepOption } from "@/lib/crm/team";
 import { addTask, bulkUpdate, completeTask, deleteActivity, deleteContact, logActivity, purgeFromTrash, restoreFromTrash, setStage } from "../actions";
 import { ContactModal } from "../contact-modal";
+import { ScheduleModal } from "../schedule-modal";
 import { ActivityIcon, Avatar } from "../ui";
 import { STAGE_COLOR, STAGE_ICON } from "@/lib/crm/stage-style";
 
@@ -28,7 +29,7 @@ const KIND_PLACEHOLDER: Record<LoggableKind, string> = {
   meeting: "Ce qui est ressorti du rendez-vous…",
 };
 
-/** Le parcours d'une affaire jusqu'à la signature ; « Perdu » en sort, à part. */
+/** Le parcours d'une affaire, case après case ; « Pas intéressé » en sort, à part. */
 const PATH: CrmStage[] = CRM_STAGES.filter((entry) => entry !== "lost");
 
 /**
@@ -48,6 +49,8 @@ export function ContactDetailClient({ detail, viewer, reps, nowIso, sitesBaseUrl
   const [editing, setEditing] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [lostReason, setLostReason] = useState("");
+  // Case qui demande une date (« À rappeler », « R1 ») : la fiche n'y entre qu'une fois la date notée
+  const [scheduling, setScheduling] = useState<CrmStage | null>(null);
   const name = displayName(contact);
   // À la corbeille, la fiche se consulte mais ne se modifie plus : elle garde l'étape qu'elle retrouvera
   const trashed = isTrashed(contact.stage);
@@ -69,7 +72,8 @@ export function ContactDetailClient({ detail, viewer, reps, nowIso, sitesBaseUrl
     if (next === "lost") {
       setLostReason("");
       setLostOpen(true);
-    } else act(() => setStage({ id: contact.id, stage: next }));
+    } else if (stageNeedsSchedule(next)) setScheduling(next);
+    else act(() => setStage({ id: contact.id, stage: next }));
   };
 
   const tasks = activities.filter((activity) => activity.kind === "task");
@@ -165,7 +169,7 @@ export function ContactDetailClient({ detail, viewer, reps, nowIso, sitesBaseUrl
       <div inert={trashed} className={clsx(trashed && "opacity-60")}>
       {/* Étape du cycle de vente : un clic la change, l'historique le note */}
       <div className="mt-6 flex items-start gap-4 overflow-x-auto rounded-card border border-cream-200 bg-white px-3 pt-4 pb-3 shadow-card">
-        <ol className="relative flex min-w-[38rem] flex-1" aria-label="Étape du cycle de vente" style={{ "--stage": STAGE_COLOR[stage] } as CSSProperties}>
+        <ol className="relative flex min-w-[64rem] flex-1" aria-label="Étape du cycle de vente" style={{ "--stage": STAGE_COLOR[stage] } as CSSProperties}>
           {/* Le trait relie les étapes et se remplit jusqu'à celle en cours */}
           <li aria-hidden className="absolute top-[1.0625rem] h-1 rounded-full bg-cream-200" style={{ left: `${50 / PATH.length}%`, right: `${50 / PATH.length}%` }}>
             <span className="crm-track-fill block h-full rounded-full" style={{ width: `${(Math.max(PATH.indexOf(stage), 0) / (PATH.length - 1)) * 100}%` }} />
@@ -380,10 +384,22 @@ export function ContactDetailClient({ detail, viewer, reps, nowIso, sitesBaseUrl
         }}
       />
 
+      <ScheduleModal
+        stage={scheduling}
+        subject={name}
+        busy={working}
+        onCancel={() => setScheduling(null)}
+        onConfirm={(scheduledAt) => {
+          const next = scheduling;
+          setScheduling(null);
+          if (next) act(() => setStage({ id: contact.id, stage: next, scheduledAt }));
+        }}
+      />
+
       <Modal
         open={lostOpen}
         onClose={() => setLostOpen(false)}
-        title="Marquer comme perdu"
+        title={`Classer « ${STAGE_META.lost.label} »`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setLostOpen(false)}>
@@ -396,12 +412,12 @@ export function ContactDetailClient({ detail, viewer, reps, nowIso, sitesBaseUrl
                 act(() => setStage({ id: contact.id, stage: "lost", lostReason: lostReason.trim() || undefined }));
               }}
             >
-              Marquer comme perdu
+              Classer « {STAGE_META.lost.label} »
             </Button>
           </>
         }
       >
-        <p className="text-sm text-ink-700">{name} sort du pipeline. Vous pourrez le remettre en jeu d&apos;un clic sur une autre étape.</p>
+        <p className="text-sm text-ink-700">{name} ne donne pas suite. Vous pourrez le remettre en jeu d&apos;un clic sur une autre étape.</p>
         <div className="mt-4">
           <Label htmlFor="crm-detail-lost">Motif (facultatif)</Label>
           <Input id="crm-detail-lost" value={lostReason} onChange={(event) => setLostReason(event.target.value)} placeholder="Trop cher, pas le moment, a choisi un concurrent…" maxLength={200} />

@@ -8,7 +8,7 @@ import { crmActivities, crmContacts, crmImports, type CrmContact, type Database 
 import { isMissingTableError } from "@/lib/api-usage";
 import { isMissingColumnError } from "@/lib/pg-errors";
 import type { CrmViewer } from "./access";
-import { STAGE_META, isContactKind, isCrmStage, isTrashed, type ContactDraft, type CrmStage } from "./model";
+import { STAGE_META, STAGE_SCHEDULE, STAGE_TASKS, isContactKind, isTrashed, stageOf, type ContactDraft, type CrmStage } from "./model";
 import { cleanText, dedupeKeys, fold, normalizeTags } from "./normalize";
 import { contactVisibleTo, visibleTo } from "./scope";
 import { NOT_TRASHED } from "./trash";
@@ -39,12 +39,47 @@ export async function insertActivities(db: Executor, rows: ActivityRow[]): Promi
 }
 
 /**
+ * Recopie sur des fiches leur prochaine tâche ouverte (la plus proche), ou
+ * l'efface quand il n'y en a plus : la liste et le pipeline se filtrent et se
+ * trient ainsi sans relire l'historique. Une seule requête pour tout le lot.
+ */
+export async function refreshNextActions(db: Executor, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const list = sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  await db.execute(sql`
+    update crm_contacts c set next_action_at = t.due_at, next_action = t.body
+    from (
+      select k.id, n.due_at, n.body
+      from crm_contacts k
+      left join lateral (
+        select a.due_at, left(a.body, 200) as body
+        from crm_activities a
+        where a.contact_id = k.id and a.kind = 'task' and a.done_at is null and a.due_at is not null
+        order by a.due_at asc
+        limit 1
+      ) n on true
+      where k.id in (${list})
+    ) t
+    where c.id = t.id
+  `);
+}
+
+/**
  * Change l'étape de prospects et l'inscrit dans leur historique, au nom de
  * la personne connectée. Seules les fiches qu'elle a le droit de voir sont
  * touchées (portée dans la lecture comme dans l'écriture) ; celles déjà à
  * cette étape ne bougent pas. Renvoie le nombre de fiches modifiées.
+ *
+ * `scheduledAt` : date et heure notées à l'entrée dans une case qui en
+ * demande une (« À rappeler », « R1 » — `STAGE_SCHEDULE`). Elle devient la
+ * tâche de la fiche ; la tâche posée par la case précédente (un rappel passé,
+ * un rendez-vous annulé) se referme. C'est par ici qu'une intégration de
+ * prise de rendez-vous inscrira la date d'un R1.
  */
-export async function changeStage(db: Executor, viewer: CrmViewer, ids: string[], stage: CrmStage, options: { lostReason?: string; note?: string; now?: Date } = {}): Promise<number> {
+export async function changeStage(db: Executor, viewer: CrmViewer, ids: string[], stage: CrmStage, options: { lostReason?: string; note?: string; now?: Date; scheduledAt?: Date } = {}): Promise<number> {
   if (ids.length === 0) return 0;
   const now = options.now ?? new Date();
   const scope = visibleTo(viewer);
@@ -73,26 +108,42 @@ export async function changeStage(db: Executor, viewer: CrmViewer, ids: string[]
     moving.map((row) => ({
       contactId: row.id,
       kind: "stage",
-      body: `${isCrmStage(row.stage) ? STAGE_META[row.stage].label : row.stage} → ${STAGE_META[stage].label}${reason ? ` — ${reason}` : ""}${options.note ? ` (${options.note})` : ""}`,
+      body: `${STAGE_META[stageOf(row.stage)].label} → ${STAGE_META[stage].label}${reason ? ` — ${reason}` : ""}${options.note ? ` (${options.note})` : ""}`,
       authorId: viewer.id,
       createdAt: now,
     })),
   );
+  const movedIds = moving.map((row) => row.id);
+  // La tâche posée par la case que la fiche quitte (rappel, rendez-vous) est derrière elle
+  const closed = await db
+    .update(crmActivities)
+    .set({ doneAt: now })
+    .where(and(inArray(crmActivities.contactId, movedIds), eq(crmActivities.kind, "task"), isNull(crmActivities.doneAt), inArray(crmActivities.body, [...STAGE_TASKS])))
+    .returning({ id: crmActivities.id });
+  const schedule = STAGE_SCHEDULE[stage];
+  const due = schedule && options.scheduledAt && !Number.isNaN(options.scheduledAt.getTime()) ? options.scheduledAt : null;
+  if (schedule && due) {
+    await insertActivities(
+      db,
+      movedIds.map((contactId) => ({ contactId, kind: "task", body: schedule.task, dueAt: due, authorId: viewer.id, createdAt: new Date(now.getTime() + 1) })),
+    );
+  }
+  if (closed.length > 0 || due) await refreshNextActions(db, movedIds);
   return moving.length;
 }
 
 /**
  * Inscrit une activité sur une fiche, au nom de la personne connectée (la
  * fiche a été lue dans sa portée par l'appelant). Un appel, un e-mail ou un
- * rendez-vous date le dernier contact, et fait passer un prospect « à
- * contacter » à « contacté ».
+ * rendez-vous date le dernier contact. La fiche ne change pas de case d'elle-
+ * même : c'est le commercial qui la range (rappel, rendez-vous, refus), en
+ * notant la date quand la case en demande une.
  */
 export async function recordActivity(db: Executor, viewer: CrmViewer, contact: Pick<CrmContact, "id" | "stage">, kind: string, body: string, now = new Date()): Promise<void> {
   await insertActivities(db, [{ contactId: contact.id, kind, body, authorId: viewer.id, createdAt: now }]);
   const own = contactVisibleTo(viewer, contact.id);
   if (isContactKind(kind)) {
     await db.update(crmContacts).set({ lastContactAt: now, updatedAt: now }).where(own);
-    if (contact.stage === "new") await changeStage(db, viewer, [contact.id], "contacted", { now: new Date(now.getTime() + 1) });
   } else {
     await db.update(crmContacts).set({ updatedAt: now }).where(own);
   }
@@ -234,18 +285,17 @@ export function mergeIntoExisting(existing: ExistingMatch, draft: ContactDraft, 
 
 /**
  * Une démo vient d'être créée pour une fiche du CRM : la fiche est reliée au
- * prospect et au site, passe à « démo envoyée » si elle n'y était pas encore
- * arrivée, et l'historique le note. Sans effet (et sans erreur) tant que la
- * migration du CRM n'est pas appliquée.
+ * prospect et au site, et l'historique le note. Elle reste dans sa case.
+ * Sans effet (et sans erreur) tant que la migration du CRM n'est pas
+ * appliquée.
  */
 export async function linkContactToDemo(db: Database, viewer: CrmViewer, contactId: string, demo: { prospectId: string; siteId: string; siteName: string }): Promise<void> {
   try {
-    const [contact] = await db.select({ id: crmContacts.id, stage: crmContacts.stage }).from(crmContacts).where(eq(crmContacts.id, contactId)).limit(1);
+    const [contact] = await db.select({ id: crmContacts.id }).from(crmContacts).where(eq(crmContacts.id, contactId)).limit(1);
     if (!contact) return;
     const now = new Date();
     await db.update(crmContacts).set({ prospectId: demo.prospectId, siteId: demo.siteId, updatedAt: now }).where(eq(crmContacts.id, contactId));
     await insertActivities(db, [{ contactId, kind: "system", body: `Démo créée : ${cleanText(demo.siteName, 160)}`, authorId: viewer.id, createdAt: now }]);
-    if (["new", "contacted", "qualified"].includes(contact.stage)) await changeStage(db, viewer, [contactId], "demo", { now: new Date(now.getTime() + 1) });
   } catch (error) {
     if (!isMissingTableError(error)) throw error;
   }

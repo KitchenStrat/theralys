@@ -256,12 +256,26 @@ describe("mise au propre", () => {
   });
 
   it("étape lue dans un fichier, clés de doublon, nom affiché, valeur", () => {
-    expect(stageFromText("RDV pris")).toBe("meeting");
+    expect(stageFromText("RDV pris")).toBe("r1");
     expect(stageFromText("Gagné")).toBe("won");
+    expect(stageFromText("Signature")).toBe("won");
     expect(stageFromText("À contacter")).toBe("new");
-    expect(stageFromText("contacted")).toBe("contacted");
+    // Les cases du pipeline, par leur libellé
+    expect(stageFromText("À rappeler 2")).toBe("callback2");
+    expect(stageFromText("a rappeler")).toBe("callback1");
+    expect(stageFromText("R1 annulé")).toBe("r1_cancelled");
+    expect(stageFromText("R3")).toBe("r3");
+    expect(stageFromText("Pas intéressé")).toBe("lost");
+    expect(stageFromText("Résiliation")).toBe("churned");
+    expect(stageFromText("a résilié")).toBe("churned");
+    // Un fichier exporté de l'ancien pipeline se lit dans les nouvelles cases
+    expect(stageFromText("contacted")).toBe("callback1");
+    expect(stageFromText("Démo envoyée")).toBe("callback1");
+    expect(stageFromText("Proposition")).toBe("r2");
+    expect(stageFromText("Intéressé")).toBe("callback1");
     expect(stageFromText("bizarre")).toBeUndefined();
-    expect(stageFromLeadStatus("demo_sent")).toBe("demo");
+    expect(stageFromLeadStatus("demo_sent")).toBe("callback1");
+    expect(stageFromLeadStatus("meeting")).toBe("r1");
     expect(stageFromLeadStatus("new")).toBe("new");
     expect(dedupeKeys({ firstName: "Claire", lastName: "Dupont", company: "", city: "Albi", email: "C@Exemple.fr", phone: "+33612345678" })).toEqual(["e:c@exemple.fr", "p:+33612345678", "n:claire dupont|albi"]);
     // Un seul mot de nom dans une ville ne suffit pas à dire que c'est la même personne
@@ -322,7 +336,7 @@ describe("correspondance des colonnes", () => {
       city: "Albi",
       notes: "À rappeler",
       tags: ["sophro", "albi"],
-      stage: "meeting",
+      stage: "r1",
       extra: { "Tél": "pas de numéro", "Note Google": "4,9" },
     });
     expect(drafts[1]).toMatchObject({ firstName: "", lastName: "Martin", email: "", postalCode: "01000", city: "Bourg-en-Bresse", extra: { Mail: "pas un mail" } });

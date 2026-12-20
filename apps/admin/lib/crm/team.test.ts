@@ -28,7 +28,7 @@ describe("chiffres de l'équipe", () => {
   it("un commercial sans fiche ni activité a des chiffres à zéro", () => {
     const stats = summarizeTeam([JULIE], none);
     expect(stats.get(JULIE)).toEqual(emptyRepStats());
-    expect(stats.get(JULIE)!.byStage.map((line) => line.stage)).toEqual(["new", "contacted", "qualified", "demo", "meeting", "proposal", "won", "lost"]);
+    expect(stats.get(JULIE)!.byStage.map((line) => line.stage)).toEqual(["new", "callback1", "callback2", "callback3", "lost", "r1", "r1_cancelled", "r2", "r2_cancelled", "r3", "r3_cancelled", "won", "churned"]);
   });
 
   it("prospects en cours et leur valeur : ni gagnés ni perdus, au prix de la formule envisagée", () => {
@@ -37,12 +37,12 @@ describe("chiffres de l'équipe", () => {
     expect(site).toBeGreaterThan(0);
     const stats = summarizeTeam([JULIE], {
       ...none,
-      owned: [owned(JULIE, "new", 4), owned(JULIE, "meeting", 2, PLAN_SITE), owned(JULIE, "proposal", 1, PLAN_COMPLETE, "monthly"), owned(JULIE, "won", 3, PLAN_SITE), owned(JULIE, "lost", 5, PLAN_SITE)],
+      owned: [owned(JULIE, "new", 4), owned(JULIE, "r1", 2, PLAN_SITE), owned(JULIE, "r2_cancelled", 1, PLAN_COMPLETE, "monthly"), owned(JULIE, "won", 3, PLAN_SITE), owned(JULIE, "lost", 5, PLAN_SITE)],
     }).get(JULIE)!;
     expect(stats.open).toBe(7);
     expect(stats.openMonthlyValue).toBe(2 * site + complete);
     expect(stats.total).toBe(15);
-    expect(stats.byStage.find((line) => line.stage === "meeting")).toEqual({ stage: "meeting", count: 2, monthlyValue: 2 * site });
+    expect(stats.byStage.find((line) => line.stage === "r1")).toEqual({ stage: "r1", count: 2, monthlyValue: 2 * site });
     expect(stats.byStage.find((line) => line.stage === "lost")).toEqual({ stage: "lost", count: 5, monthlyValue: 5 * site });
   });
 
@@ -52,7 +52,7 @@ describe("chiffres de l'équipe", () => {
     const stats = summarizeTeam([JULIE], {
       ...none,
       // 5 clients « Site » dont 2 ce mois-ci, 1 client « Scale » ce mois-ci, 1 client sans formule ce mois-ci
-      owned: [owned(JULIE, "won", 5, PLAN_SITE, null, 2), owned(JULIE, "won", 1, PLAN_SCALE, "triennial", 1), owned(JULIE, "won", 1, null, null, 1), owned(JULIE, "proposal", 3, PLAN_SITE, null, 0)],
+      owned: [owned(JULIE, "won", 5, PLAN_SITE, null, 2), owned(JULIE, "won", 1, PLAN_SCALE, "triennial", 1), owned(JULIE, "won", 1, null, null, 1), owned(JULIE, "r2", 3, PLAN_SITE, null, 0)],
     }).get(JULIE)!;
     expect(stats.wonThisMonth).toBe(4);
     expect(stats.wonThisMonthValue).toBe(2 * site + scale);

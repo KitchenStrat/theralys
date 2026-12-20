@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { BILLING_PERIOD_LABELS, OFFERED_PLANS, PLANS, planPeriods, type BillingPeriod } from "@theralys/db/plans";
 import { Button, FieldHint, Input, Label, Modal, Select } from "@theralys/ui";
 import { euros } from "@/lib/crm/format";
-import { CRM_STAGES, STAGE_META, contactMonthlyValue, isPlanInterest, type CrmStage } from "@/lib/crm/model";
+import { CRM_STAGES, STAGE_META, STAGE_SCHEDULE, contactMonthlyValue, isPlanInterest, type CrmStage } from "@/lib/crm/model";
 import { formatPhone } from "@/lib/crm/normalize";
 import type { RepOption } from "@/lib/crm/team";
 import { saveContact } from "./actions";
+import { scheduledInstant } from "./schedule-modal";
 
 export type ContactFormValues = {
   id?: string;
@@ -48,11 +49,14 @@ export function ContactModal({ open, onClose, initial, defaultStage, reps }: { o
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Création dans une case qui demande une date (« À rappeler », « R1 ») : date et heure saisies avec la fiche
+  const [when, setWhen] = useState({ date: "", time: "" });
   useEffect(() => {
     if (open) {
       setValues(initial ? { ...initial, phone: formatPhone(initial.phone) } : { ...EMPTY, stage: defaultStage ?? "new" });
       setError(null);
       setDuplicate(null);
+      setWhen({ date: "", time: "" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -66,9 +70,15 @@ export function ContactModal({ open, onClose, initial, defaultStage, reps }: { o
   );
 
   async function submit(force: boolean) {
+    const schedule = editing ? undefined : STAGE_SCHEDULE[values.stage];
+    const scheduledAt = schedule ? scheduledInstant(when.date, when.time) : null;
+    if (schedule && !scheduledAt) {
+      setError(schedule.kind === "callback" ? "Notez la date et l'heure de la relance." : "Notez la date et l'heure du rendez-vous.");
+      return;
+    }
     setSaving(true);
     setError(null);
-    const result = await saveContact({ ...values, force });
+    const result = await saveContact({ ...values, force, scheduledAt: scheduledAt ?? undefined });
     setSaving(false);
     if (result.ok) {
       onClose();
@@ -124,6 +134,18 @@ export function ContactModal({ open, onClose, initial, defaultStage, reps }: { o
               </Select>
             </div>
           )}
+          {!editing && STAGE_SCHEDULE[values.stage] ? (
+            <>
+              <div>
+                <Label htmlFor="crm-contact-when-date">{STAGE_SCHEDULE[values.stage]!.kind === "callback" ? "Date de la relance" : "Date du rendez-vous"}</Label>
+                <Input id="crm-contact-when-date" type="date" value={when.date} onChange={(event) => setWhen((current) => ({ ...current, date: event.target.value }))} />
+              </div>
+              <div>
+                <Label htmlFor="crm-contact-when-time">Heure</Label>
+                <Input id="crm-contact-when-time" type="time" step={300} value={when.time} onChange={(event) => setWhen((current) => ({ ...current, time: event.target.value }))} />
+              </div>
+            </>
+          ) : null}
           {!editing && reps && reps.some((rep) => !rep.disabled) ? (
             <div className="sm:col-span-3">
               <Label htmlFor="crm-contact-owner">Commercial</Label>

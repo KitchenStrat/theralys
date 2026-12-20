@@ -8,7 +8,7 @@ import { requireAdmin, requireStaff } from "@/lib/auth";
 import { BULK_ACTIONS, FOREIGN_DUPLICATE_MESSAGE, bulkActionAllowed, duplicateVerdict, ownerOnCreate, type CrmViewer } from "@/lib/crm/access";
 import { matchingIds, refreshNextAction } from "@/lib/crm/data";
 import { UNASSIGNED, isUuid, parseFilters } from "@/lib/crm/filters";
-import { CRM_STAGES, FIELD_MAX, LOGGABLE_KINDS, displayName, isCrmStage, isPeriodInterest, isPlanInterest, isTrashed, type ContactDraft } from "@/lib/crm/model";
+import { CRM_STAGES, FIELD_MAX, LOGGABLE_KINDS, STAGE_SCHEDULE, displayName, isCrmStage, isPeriodInterest, isPlanInterest, isTrashed, type ContactDraft, type CrmStage } from "@/lib/crm/model";
 import { cleanMultiline, cleanText, dedupeKeys, isUsableDraft, normalizeDraft, normalizeTags } from "@/lib/crm/normalize";
 import { activityVisibleTo, contactVisibleTo, visibleTo } from "@/lib/crm/scope";
 import { assignableRep } from "@/lib/crm/team";
@@ -29,6 +29,21 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const uuid = z.string().refine(isUuid, "Identifiant invalide");
+
+/** Date et heure notées à l'entrée dans une case (instant ISO, tel que l'envoie `ScheduleModal`). */
+const scheduledAt = z.string().max(40).optional();
+
+/**
+ * La date notée pour une case : `missing` quand la case en demande une et
+ * qu'elle manque ou n'est pas lisible ; sans objet pour les autres cases.
+ */
+function scheduleFor(stage: CrmStage, value: string | undefined): { at?: Date; missing: boolean } {
+  if (!STAGE_SCHEDULE[stage]) return { missing: false };
+  const at = value ? new Date(value) : null;
+  return at && !Number.isNaN(at.getTime()) ? { at, missing: false } : { missing: true };
+}
+
+const NEEDS_DATE = "Notez la date et l'heure avant de déplacer la fiche dans cette case.";
 
 /** Fiche absente, ou hors de la portée de la personne : la réponse est la même, pour ne rien révéler des fiches d'autrui. */
 const GONE = "Cette fiche n'existe plus.";
@@ -80,6 +95,8 @@ const contactSchema = z.object({
     .default(""),
   /** Créer malgré un doublon signalé */
   force: z.boolean().optional().default(false),
+  /** À la création dans une case qui demande une date (« À rappeler », « R1 ») */
+  scheduledAt,
 });
 
 export type SaveContactResult = Result<{ id: string }> | { ok: false; duplicate: { id: string; name: string } };
@@ -135,10 +152,15 @@ export async function saveContact(input: unknown): Promise<SaveContactResult> {
   const verdict = duplicateVerdict(viewer, matches, data.force);
   if (verdict.kind === "foreign") return fail(FOREIGN_DUPLICATE_MESSAGE);
   if (verdict.kind === "own") return { ok: false, duplicate: { id: verdict.match.id, name: displayName(verdict.match) } };
+  // Créée dans une case qui demande une date : la fiche entre d'abord au pipeline, puis dans sa case avec sa date
+  const stage = data.stage ?? "new";
+  const schedule = scheduleFor(stage, data.scheduledAt);
+  if (schedule.missing) return fail(NEEDS_DATE);
   const [created] = await db
     .insert(crmContacts)
-    .values({ ...fields, source: cleanText(data.source, 60) || "manual", stage: data.stage ?? "new", ownerId, createdAt: now, stageChangedAt: now })
+    .values({ ...fields, source: cleanText(data.source, 60) || "manual", stage: schedule.at ? "new" : stage, ownerId, createdAt: now, stageChangedAt: now })
     .returning({ id: crmContacts.id });
+  if (schedule.at) await changeStage(db, { id: viewer.id, role: "admin" }, [created!.id], stage, { scheduledAt: schedule.at, now: new Date(now.getTime() + 1) });
   refresh();
   return { ok: true, id: created!.id };
 }
@@ -180,7 +202,7 @@ export async function purgeFromTrash(input: unknown): Promise<Result<{ count: nu
 
 // ─── Étape ───────────────────────────────────────────────────────────────────
 
-const stageSchema = z.object({ id: uuid, stage: z.enum(CRM_STAGES), lostReason: z.string().max(400).optional() });
+const stageSchema = z.object({ id: uuid, stage: z.enum(CRM_STAGES), lostReason: z.string().max(400).optional(), scheduledAt });
 
 export async function setStage(input: unknown): Promise<Result> {
   const viewer = await staffViewer();
@@ -189,7 +211,10 @@ export async function setStage(input: unknown): Promise<Result> {
   const db = getDb();
   const [contact] = await db.select({ id: crmContacts.id }).from(crmContacts).where(contactVisibleTo(viewer, parsed.data.id)).limit(1);
   if (!contact) return fail(GONE);
-  await changeStage(db, viewer, [contact.id], parsed.data.stage, { lostReason: parsed.data.lostReason });
+  // « À rappeler » et « R1 » : la date de la relance ou du rendez-vous accompagne le déplacement
+  const schedule = scheduleFor(parsed.data.stage, parsed.data.scheduledAt);
+  if (schedule.missing) return fail(NEEDS_DATE);
+  await changeStage(db, viewer, [contact.id], parsed.data.stage, { lostReason: parsed.data.lostReason, scheduledAt: schedule.at });
   refresh(contact.id);
   return { ok: true };
 }
@@ -205,6 +230,8 @@ const bulkSchema = z.object({
   action: z.enum(BULK_ACTIONS),
   /** Étape, étiquette, ou commercial à qui attribuer (`UNASSIGNED` : à personne) */
   value: z.string().max(60).optional().default(""),
+  /** Étape qui demande une date : la même pour toute la sélection */
+  scheduledAt,
 });
 
 export async function bulkUpdate(input: unknown): Promise<Result<{ count: number }>> {
@@ -220,6 +247,8 @@ export async function bulkUpdate(input: unknown): Promise<Result<{ count: number
   const ids = parsed.data.query !== undefined ? await matchingIds(db, viewer, parseFilters(new URLSearchParams(parsed.data.query)), now) : (parsed.data.ids ?? []);
   if (ids.length === 0) return fail("Aucun prospect sélectionné.");
   if (action === "stage" && !isCrmStage(value)) return fail("Étape invalide.");
+  const schedule = action === "stage" && isCrmStage(value) ? scheduleFor(value, parsed.data.scheduledAt) : { missing: false };
+  if (schedule.missing) return fail(NEEDS_DATE);
   const tag = action === "tag" || action === "untag" ? normalizeTags(value)[0] : undefined;
   if ((action === "tag" || action === "untag") && !tag) return fail("Donnez une étiquette.");
   const owner = action === "assign" && value !== UNASSIGNED ? (isUuid(value) ? await assignableRep(db, value) : null) : null;
@@ -229,7 +258,7 @@ export async function bulkUpdate(input: unknown): Promise<Result<{ count: number
   for (let start = 0; start < ids.length; start += 500) {
     const chunk = ids.slice(start, start + 500);
     if (action === "stage" && isCrmStage(value)) {
-      count += await changeStage(db, viewer, chunk, value, { now });
+      count += await changeStage(db, viewer, chunk, value, { now, scheduledAt: schedule.at });
     } else if (action === "delete") {
       count += await trashContacts(db, chunk, viewer.id, now);
     } else if (action === "assign") {

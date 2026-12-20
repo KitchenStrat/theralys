@@ -57,9 +57,9 @@ export default async function TeamPage() {
         <>
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat icon={Users} color={STAGE_COLOR.new} label="Commerciaux" value={members.length.toLocaleString("fr-FR")} hint={`${active.toLocaleString("fr-FR")} actif${active > 1 ? "s" : ""}`} />
-            <Stat icon={Activity} color={STAGE_COLOR.demo} label="Prospects en cours" value={open.toLocaleString("fr-FR")} hint="suivis par l'équipe" />
-            <Stat icon={Trophy} color={STAGE_COLOR.won} label="Gagnés ce mois" value={won.toLocaleString("fr-FR")} hint={wonValue > 0 ? `${euros(wonValue)} par mois` : "par l'équipe"} />
-            <Stat icon={ListTodo} color={overdue > 0 ? STAGE_COLOR.lost : STAGE_COLOR.meeting} label="Tâches en retard" value={overdue.toLocaleString("fr-FR")} hint="sur leurs prospects" tone={overdue > 0 ? "danger" : undefined} />
+            <Stat icon={Activity} color={STAGE_COLOR.r1} label="Prospects en cours" value={open.toLocaleString("fr-FR")} hint="suivis par l'équipe" />
+            <Stat icon={Trophy} color={STAGE_COLOR.won} label="Signatures ce mois" value={won.toLocaleString("fr-FR")} hint={wonValue > 0 ? `${euros(wonValue)} par mois` : "par l'équipe"} />
+            <Stat icon={ListTodo} color={overdue > 0 ? STAGE_COLOR.lost : STAGE_COLOR.r3} label="Tâches en retard" value={overdue.toLocaleString("fr-FR")} hint="sur leurs prospects" tone={overdue > 0 ? "danger" : undefined} />
           </div>
 
           {unassigned > 0 ? (
@@ -105,7 +105,7 @@ function MemberCard({ member, now, others }: { member: TeamMember; now: Date; ot
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:grid-cols-5">
         <Figure label="Prospects en cours" value={stats.open.toLocaleString("fr-FR")} hint={stats.openMonthlyValue > 0 ? `${euros(stats.openMonthlyValue)} par mois` : undefined} />
-        <Figure label="Gagnés ce mois" value={stats.wonThisMonth.toLocaleString("fr-FR")} hint={stats.wonThisMonthValue > 0 ? `${euros(stats.wonThisMonthValue)} par mois` : undefined} />
+        <Figure label="Signatures ce mois" value={stats.wonThisMonth.toLocaleString("fr-FR")} hint={stats.wonThisMonthValue > 0 ? `${euros(stats.wonThisMonthValue)} par mois` : undefined} />
         <Figure label="Tâches en retard" value={stats.overdueTasks.toLocaleString("fr-FR")} danger={stats.overdueTasks > 0} />
         <Figure label="Dernière activité" value={stats.lastActivityAt ? shortDate(stats.lastActivityAt, now) : "Aucune"} small />
         <Figure label="Dernière connexion" value={member.lastLoginAt ? dateTime(member.lastLoginAt) : "Jamais"} small />

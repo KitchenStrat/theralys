@@ -3,7 +3,7 @@
  * code postal, site, étiquettes, et la clé qui sert à repérer les doublons.
  */
 
-import { CRM_STAGES, FIELD_MAX, MAX_EXTRA_FIELDS, MAX_EXTRA_VALUE, MAX_TAG_LENGTH, MAX_TAGS, STAGE_META, type ContactDraft, type CrmStage } from "./model";
+import { CRM_STAGES, FIELD_MAX, LEGACY_STAGES, MAX_EXTRA_FIELDS, MAX_EXTRA_VALUE, MAX_TAG_LENGTH, MAX_TAGS, STAGE_META, type ContactDraft, type CrmStage } from "./model";
 
 const NBSP = /[\u00a0\u202f\u2007]/g;
 
@@ -183,24 +183,32 @@ export function splitFullName(value: string): { firstName: string; lastName: str
   return { firstName: tidyName(words[0]!), lastName: tidyName(words.slice(1).join(" ")) };
 }
 
+// Du plus précis au plus général : « R1 annulé » avant « R1 », « pas intéressé » avant « intéressé »
 const STAGE_WORDS: [CrmStage, string[]][] = [
-  ["won", ["client", "gagne", "won", "signe", "converti", "customer"]],
+  ["churned", ["resili", "churn", "desabonne", "ancien client"]],
+  ["won", ["client", "gagne", "won", "signe", "signature", "converti", "customer"]],
   ["lost", ["perdu", "lost", "refus", "pas interesse", "abandon"]],
-  ["proposal", ["proposition", "devis", "proposal", "negociation", "offre"]],
-  ["meeting", ["rendez vous", "rdv", "meeting", "entretien"]],
-  ["demo", ["demo"]],
-  ["qualified", ["interesse", "qualifie", "qualified", "chaud", "hot"]],
-  ["contacted", ["contacte", "contacted", "relance", "appele", "en cours"]],
+  ["r3_cancelled", ["r3 annule", "rdv 3 annule"]],
+  ["r2_cancelled", ["r2 annule", "rdv 2 annule"]],
+  ["r1_cancelled", ["r1 annule", "rdv 1 annule", "rdv annule", "rendez vous annule", "annule"]],
+  ["r3", ["r3", "rdv 3", "rendez vous 3"]],
+  ["r2", ["r2", "rdv 2", "rendez vous 2", "proposition", "devis", "proposal", "negociation", "offre"]],
+  ["r1", ["r1", "rendez vous", "rdv", "meeting", "entretien"]],
+  ["callback3", ["a rappeler 3", "rappel 3", "relance 3"]],
+  ["callback2", ["a rappeler 2", "rappel 2", "relance 2"]],
+  ["callback1", ["a rappeler", "rappel", "relance", "contacte", "contacted", "appele", "en cours", "demo", "interesse", "qualifie", "qualified", "chaud", "hot"]],
   ["new", ["nouveau", "a contacter", "new", "froid", "cold", "lead"]],
 ];
 
-/** Étape lue dans une colonne de fichier (« RDV », « Gagné », « contacted »…), si on la reconnaît. */
+/** Étape lue dans une colonne de fichier (« RDV », « Signé », « À rappeler 2 »…), si on la reconnaît. */
 export function stageFromText(value: unknown): CrmStage | undefined {
   const text = fold(cleanText(value, 60));
   if (!text) return undefined;
   for (const stage of CRM_STAGES) {
     if (text === stage || text === fold(STAGE_META[stage].label)) return stage;
   }
+  // Fichier exporté de l'ancien pipeline : ses étapes se lisent dans leur nouvelle case
+  if (LEGACY_STAGES[text]) return LEGACY_STAGES[text].stage;
   for (const [stage, words] of STAGE_WORDS) {
     if (words.some((word) => text === word || text.startsWith(`${word} `) || text.includes(` ${word}`) || text.startsWith(word))) return stage;
   }

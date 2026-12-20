@@ -36,7 +36,7 @@ const TASK_ADMIN_ON_MINE = "eeeeeeee-0000-4000-8000-000000000009";
 const JULIE_HASH = "scrypt:00aa:11bb";
 
 type Contact = { id: string; owner_id: string | null; stage: string; first_name: string; last_name: string; company: string; profession: string; city: string; email: string | null; phone: string | null; tags: string[]; extra: Record<string, string> };
-type Activity = { id: string; contact_id: string; kind: string; author_id: string | null };
+type Activity = { id: string; contact_id: string; kind: string; author_id: string | null; body?: string; done?: boolean };
 type Rep = { name: string; role: string; password_hash: string; disabled_at: Date | null };
 type Statement = { text: string; params: unknown[]; table: string; verb: "select" | "insert" | "update" | "delete" | "other"; touched: string[]; inserted: Record<string, unknown>[] };
 
@@ -103,6 +103,10 @@ const sim = vi.hoisted(() => {
     take(/"crm_activities"\."kind" = \$(\d+)/, (match, row) => row.kind === param(params, match[1]!));
     take(/"crm_activities"\."kind" in \(([^()]*)\)/, (match, row) => paramList(params, match[1]!).includes(row.kind));
     take(/"crm_activities"\."author_id" = \$(\d+)/, (match, row) => row.author_id === param(params, match[1]!));
+    // Tâches posées par une case du pipeline, refermées quand la fiche en change (`changeStage`)
+    take(/"crm_activities"\."contact_id" in \(([^()]*)\)/, (match, row) => paramList(params, match[1]!).includes(row.contact_id));
+    take(/"crm_activities"\."done_at" is null/, (_match, row) => !row.done);
+    take(/"crm_activities"\."body" in \(([^()]*)\)/, (match, row) => paramList(params, match[1]!).includes(row.body ?? ""));
     if (!/^(?:[\s()]|and)*$/.test(rest)) throw new Error(`Condition non simulée sur crm_activities : ${rest}`);
     return rows;
   }
@@ -174,6 +178,12 @@ const sim = vi.hoisted(() => {
       const rows: Record<string, unknown>[] = statement.table === "crm_contacts" ? matchContacts(where, params) : statement.table === "crm_activities" ? matchActivities(where, params) : [];
       statement.touched = rows.map((row) => String(row.id));
       return returning ? project(rows, columnsOf(returning[1]!)) : [];
+    }
+
+    if (/^\s*update crm_contacts c set next_action_at/.test(text)) {
+      statement.verb = "update";
+      statement.table = "next_action";
+      return [];
     }
 
     if (text.startsWith("insert into")) {
@@ -353,7 +363,7 @@ describe("sans session, ou avec une session qui n'ouvre plus rien", () => {
 
   it("l'état du compte est relu en base à chaque action", async () => {
     await asJulie();
-    await setStage({ id: MINE, stage: "contacted" });
+    await setStage({ id: MINE, stage: "r2" });
     await logActivity({ contactId: MINE, kind: "note", body: "x" });
     expect(world.statements.filter((statement) => statement.table === "users" && statement.params[0] === JULIE)).toHaveLength(2);
   });
@@ -415,7 +425,7 @@ describe("un commercial et la fiche d'un autre", () => {
 
   it("actions groupées sur un mélange : seules ses fiches sont touchées", async () => {
     expect(await bulkUpdate({ ids: [MINE, THEIRS, NOBODY, MINE_TRASHED], action: "dnc" })).toEqual({ ok: true, count: 1 });
-    expect(await bulkUpdate({ ids: [MINE, THEIRS, NOBODY, MINE_TRASHED], action: "stage", value: "meeting" })).toEqual({ ok: true, count: 1 });
+    expect(await bulkUpdate({ ids: [MINE, THEIRS, NOBODY, MINE_TRASHED], action: "stage", value: "r2" })).toEqual({ ok: true, count: 1 });
     expect(await bulkUpdate({ ids: [MINE, THEIRS, NOBODY, MINE_TRASHED], action: "tag", value: "salon" })).toEqual({ ok: true, count: 1 });
     expect([...touchedContacts()]).toEqual([MINE]);
   });
@@ -429,7 +439,7 @@ describe("un commercial et la fiche d'un autre", () => {
 
   it("toute requête faite en son nom sur les fiches porte son identifiant de propriétaire — sauf la recherche de doublons, sur tout le CRM", async () => {
     await setStage({ id: THEIRS, stage: "won" });
-    await setStage({ id: MINE, stage: "contacted" });
+    await setStage({ id: MINE, stage: "r2" });
     await saveContact({ id: MINE, firstName: "Claire", lastName: "Dupont-Durand" });
     await logActivity({ contactId: MINE, kind: "call", body: "rappel" });
     await addTask({ contactId: MINE, body: "relancer", dueAt: tomorrow });
@@ -541,19 +551,46 @@ describe("ce qu'un commercial fait sur ses propres fiches", () => {
   });
 
   it("changement d'étape, appel, tâche : écrits sur sa fiche, à son nom", async () => {
-    expect(await setStage({ id: MINE, stage: "qualified" })).toEqual({ ok: true });
+    expect(await setStage({ id: MINE, stage: "r2" })).toEqual({ ok: true });
     expect(await logActivity({ contactId: MINE, kind: "call", body: "Premier appel" })).toEqual({ ok: true });
     expect(await addTask({ contactId: MINE, body: "Rappeler", dueAt: tomorrow })).toEqual({ ok: true });
     expect([...touchedContacts()]).toEqual([MINE]);
     const history = world.statements.filter((statement) => statement.table === "crm_activities" && statement.verb === "insert").flatMap((statement) => statement.inserted);
-    // L'appel fait aussi passer la fiche (« à contacter » dans la base simulée) à « contacté » : quatre lignes
-    expect(history.map((row) => row.kind)).toEqual(["stage", "call", "stage", "task"]);
+    // L'appel ne change pas la fiche de case : c'est le commercial qui la range
+    expect(history.map((row) => row.kind)).toEqual(["stage", "call", "task"]);
     expect(history.every((row) => row.author_id === JULIE && row.contact_id === MINE)).toBe(true);
+  });
+
+  it("« À rappeler » et « R1 » : la date est exigée, puis notée en tâche sur la fiche", async () => {
+    const NEEDS_DATE = { ok: false, error: "Notez la date et l'heure avant de déplacer la fiche dans cette case." };
+    expect(await setStage({ id: MINE, stage: "callback1" })).toEqual(NEEDS_DATE);
+    expect(await setStage({ id: MINE, stage: "r1", scheduledAt: "pas une date" })).toEqual(NEEDS_DATE);
+    expect(await bulkUpdate({ ids: [MINE], action: "stage", value: "callback3" })).toEqual(NEEDS_DATE);
+    // Sans date, rien n'a bougé
+    expect(world.statements.some((statement) => statement.verb === "update" && statement.table === "crm_contacts")).toBe(false);
+
+    expect(await setStage({ id: MINE, stage: "callback1", scheduledAt: tomorrow })).toEqual({ ok: true });
+    const history = world.statements.filter((statement) => statement.table === "crm_activities" && statement.verb === "insert").flatMap((statement) => statement.inserted);
+    expect(history.map((row) => [row.kind, row.body, row.author_id])).toEqual([
+      ["stage", "À contacter → À rappeler 1", JULIE],
+      ["task", "Rappel 1", JULIE],
+    ]);
+    expect(new Date(String(history[1]!.due_at)).getTime()).toBe(new Date(tomorrow).getTime());
+    // La tâche de la case précédente est refermée, et la prochaine tâche recopiée sur la fiche
+    expect(world.statements.some((statement) => statement.table === "crm_activities" && statement.verb === "update" && statement.text.includes('"done_at"'))).toBe(true);
+    expect(world.statements.some((statement) => statement.text.includes("next_action_at") && statement.params.includes(MINE))).toBe(true);
+  });
+
+  it("les autres cases n'exigent pas de date", async () => {
+    for (const stage of ["new", "lost", "r1_cancelled", "r2", "r2_cancelled", "r3", "r3_cancelled", "won", "churned"]) {
+      const result = await setStage({ id: MINE, stage });
+      expect(result, stage).toEqual({ ok: true });
+    }
   });
 
   it("l'admin écrit aussi à son nom, sur n'importe quelle fiche", async () => {
     await asAdmin();
-    expect(await setStage({ id: THEIRS, stage: "meeting" })).toEqual({ ok: true });
+    expect(await setStage({ id: THEIRS, stage: "r3" })).toEqual({ ok: true });
     expect(await logActivity({ contactId: NOBODY, kind: "note", body: "Vu au salon" })).toEqual({ ok: true });
     const history = world.statements.filter((statement) => statement.table === "crm_activities" && statement.verb === "insert").flatMap((statement) => statement.inserted);
     expect(history.map((row) => [row.contact_id, row.kind, row.author_id])).toEqual([

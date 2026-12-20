@@ -15,8 +15,8 @@ const TABS = [
   { href: "/equipe", label: "Équipe" },
 ];
 
-/** Un commercial n'a que le CRM : les autres onglets ne lui sont pas montrés (et lui sont fermés côté serveur). */
-const SALES_TABS = TABS.filter((tab) => tab.href === "/crm");
+/** Un commercial n'a que le CRM et son tableau de bord : les autres onglets ne lui sont pas montrés (et lui sont fermés côté serveur). */
+const SALES_TABS = [...TABS.filter((tab) => tab.href === "/crm"), { href: "/crm/tableau-de-bord", label: "Mon tableau de bord" }];
 
 export function NavTabs({ role }: { role: StaffRole }) {
   const pathname = usePathname();
@@ -25,8 +25,10 @@ export function NavTabs({ role }: { role: StaffRole }) {
       className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       aria-label="Navigation admin"
     >
-      {(role === "admin" ? TABS : SALES_TABS).map((tab) => {
-        const active = tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
+      {(role === "admin" ? TABS : SALES_TABS).map((tab, _index, tabs) => {
+        const matches = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+        // L'onglet le plus précis l'emporte : « Mon tableau de bord » n'allume pas aussi « CRM »
+        const active = matches(tab.href) && !tabs.some((other) => other.href.length > tab.href.length && matches(other.href));
         return (
           <Link
             key={tab.href}

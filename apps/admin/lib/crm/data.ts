@@ -12,7 +12,7 @@ import { isMissingTableError } from "@/lib/api-usage";
 import { isMissingSchemaError } from "@/lib/pg-errors";
 import type { CrmViewer } from "./access";
 import { PAGE_SIZE, PIPELINE_COLUMN_LIMIT, UNASSIGNED, parisDayBounds, parisMonthStart, type CrmFilters } from "./filters";
-import { CRM_STAGES, OPEN_STAGES, contactMonthlyValue, stageFromLeadStatus, type CrmStage } from "./model";
+import { CRM_STAGES, LEGACY_STAGES, OPEN_STAGES, STAGE_META, TRASH_PREFIX, contactMonthlyValue, stageFromLeadStatus, type CrmStage } from "./model";
 import { cleanMultiline, cleanText, departmentOf, normalizeEmail, normalizePhone, splitFullName } from "./normalize";
 import { contactVisibleTo, visibleTo } from "./scope";
 import { NOT_TRASHED, trashCount } from "./trash";
@@ -49,6 +49,44 @@ export async function crmState(db: Database): Promise<CrmState> {
 /** Le CRM est-il utilisable ? (migrations 0011 et 0012 appliquées) */
 export async function crmAvailable(db: Database): Promise<boolean> {
   return (await crmState(db)) === "ready";
+}
+
+// ─── Reprise des fiches de l'ancien pipeline ─────────────────────────────────
+
+let stagesAdopted = false;
+
+/**
+ * Les fiches restées à une étape de l'ancien pipeline (Contacté, Intéressé,
+ * Démo envoyée, Rendez-vous, Proposition) passent dans la case qui lui
+ * succède (`LEGACY_STAGES`), corbeille comprise, et leur historique le note.
+ * Rien n'est perdu : ni la date du dernier changement d'étape, ni les tâches.
+ * Sans effet quand il n'en reste aucune ; fait au plus une fois par instance
+ * du serveur — aucune écriture ne produit plus ces étapes.
+ */
+export async function adoptCurrentStages(db: Database): Promise<void> {
+  if (stagesAdopted) return;
+  const mapping = sql.join(
+    Object.entries(LEGACY_STAGES).map(([old, target]) => sql`(${old}, ${target.stage}, ${`Nouveau pipeline : « ${target.label} » devient « ${STAGE_META[target.stage].label} »`})`),
+    sql`, `,
+  );
+  await db.execute(sql`
+    with mapping(old_stage, new_stage, note) as (values ${mapping}),
+    moved as (
+      update crm_contacts c
+      set stage = case when c.stage like ${`${TRASH_PREFIX}%`} then ${TRASH_PREFIX} || m.new_stage else m.new_stage end
+      from mapping m
+      where c.stage = m.old_stage or c.stage = ${TRASH_PREFIX} || m.old_stage
+      returning c.id, m.note
+    )
+    insert into crm_activities (contact_id, kind, body)
+    select id, 'system', note from moved
+  `);
+  stagesAdopted = true;
+}
+
+/** Oublie que la reprise a été faite (tests). */
+export function resetStageAdoption(): void {
+  stagesAdopted = false;
 }
 
 // ─── Reprise des demandes de la vitrine et des démos ─────────────────────────
@@ -249,9 +287,9 @@ export type PipelineColumn = StageSummary & { cards: ContactListRow[] };
 export async function pipelineColumns(db: Database, viewer: CrmViewer, filters: CrmFilters, now: Date): Promise<PipelineColumn[]> {
   const summary = await stageSummary(db, viewer, filters, now);
   const base = buildWhere(viewer, filters, now, { ignoreStages: true });
-  // Le tableau montre les étapes en cours : gagner ou perdre une affaire la sort des colonnes
+  // Une colonne par case du pipeline, de « À contacter » à « Résiliation »
   const columns = await Promise.all(
-    OPEN_STAGES.map(async (stage) => {
+    CRM_STAGES.map(async (stage) => {
       const cards = await db
         .select(LIST_COLUMNS)
         .from(crmContacts)
@@ -342,6 +380,9 @@ export async function loadFacets(db: Database, viewer: CrmViewer): Promise<CrmFa
 
 export type CrmKpis = { trashed: number; total: number; open: number; overdue: number; dueToday: number; wonThisMonth: number; addedThisWeek: number; openMonthlyValue: number; winRate: number | null };
 
+/** Une affaire signée le reste dans les comptes, même si le client a résilié depuis. */
+const SIGNED = sql`${crmContacts.stage} in ('won', 'churned')`;
+
 /** Indicateurs du CRM, sur les fiches que la personne voit. La corbeille n'est comptée que pour l'admin. */
 export async function loadKpis(db: Database, viewer: CrmViewer, now: Date): Promise<CrmKpis> {
   const scope = visibleTo(viewer);
@@ -355,7 +396,7 @@ export async function loadKpis(db: Database, viewer: CrmViewer, now: Date): Prom
       dueToday: sql<number>`count(*) filter (where ${crmContacts.nextActionAt} >= ${start} and ${crmContacts.nextActionAt} < ${end})::int`,
       wonThisMonth: sql<number>`count(*) filter (where ${crmContacts.stage} = 'won' and ${crmContacts.stageChangedAt} >= ${monthStart})::int`,
       addedThisWeek: sql<number>`count(*) filter (where ${crmContacts.createdAt} >= ${new Date(now.getTime() - 7 * DAY)})::int`,
-      won: sql<number>`count(*) filter (where ${crmContacts.stage} = 'won')::int`,
+      won: sql<number>`count(*) filter (where ${SIGNED})::int`,
       lost: sql<number>`count(*) filter (where ${crmContacts.stage} = 'lost')::int`,
     })
     .from(crmContacts)

@@ -88,10 +88,10 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Inbox} color={STAGE_COLOR.new} label="À lire" value={counts.new.toLocaleString("fr-FR")} hint={counts.new > 0 ? "nouveaux avis" : "tout est lu"} />
-        <Stat icon={MessageSquareHeart} color={STAGE_COLOR.demo} label="Avis reçus" value={counts.total.toLocaleString("fr-FR")} hint="depuis l'ouverture" />
+        <Stat icon={MessageSquareHeart} color={STAGE_COLOR.r1} label="Avis reçus" value={counts.total.toLocaleString("fr-FR")} hint="depuis l'ouverture" />
         <Stat
           icon={Star}
-          color={STAGE_COLOR.meeting}
+          color={STAGE_COLOR.r3}
           label="Note moyenne"
           value={average === null ? "—" : ratingText(average)}
           hint={rated > 0 ? `sur ${rated.toLocaleString("fr-FR")} note${rated > 1 ? "s" : ""}` : "aucune note pour l'instant"}

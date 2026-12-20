@@ -26,7 +26,7 @@ import {
   type CrmView,
 } from "@/lib/crm/filters";
 import { dueLabel, euros, shortDate } from "@/lib/crm/format";
-import { CRM_STAGES, STAGE_META, displayName, isCrmStage, sourceLabel, type CrmStage } from "@/lib/crm/model";
+import { CRM_STAGES, STAGE_META, displayName, sourceLabel, stageNeedsSchedule, stageOf, type CrmStage } from "@/lib/crm/model";
 import { formatPhone } from "@/lib/crm/normalize";
 import type { RepOption } from "@/lib/crm/team";
 import type { StaffRole } from "@/lib/staff";
@@ -35,6 +35,7 @@ import { ContactModal } from "./contact-modal";
 import { ImportModal } from "./import-modal";
 import { ListsModal } from "./lists-modal";
 import { PipelineBoard } from "./pipeline-board";
+import { ScheduleModal } from "./schedule-modal";
 import { Avatar, Odometer, StageIcon } from "./ui";
 import { STAGE_COLOR } from "@/lib/crm/stage-style";
 
@@ -84,6 +85,10 @@ export function CrmClient({ role, reps, filters, kpis, facets, summary, list, co
           <p className="mt-1 text-sm text-ink-500">{admin ? "Vos prospects, de la première liste à la signature." : "Vos prospects, du premier contact à la signature."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/crm/tableau-de-bord" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-white hover:text-primary-700 pointer-coarse:min-h-11">
+            <Wallet size={15} aria-hidden />
+            {admin ? "Tableaux de bord" : "Mon tableau de bord"}
+          </Link>
           {admin ? (
             <>
               <Link href="/crm/corbeille" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-white hover:text-primary-700 pointer-coarse:min-h-11">
@@ -106,18 +111,18 @@ export function CrmClient({ role, reps, filters, kpis, facets, summary, list, co
       {/* Indicateurs : chacun ouvre la liste correspondante */}
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi icon={Users} color={STAGE_COLOR.new} label="Prospects" value={kpis.total.toLocaleString("fr-FR")} hint={kpis.addedThisWeek > 0 ? `+${kpis.addedThisWeek.toLocaleString("fr-FR")} en 7 jours` : "dans le CRM"} href={filtersHref({ ...EMPTY_FILTERS, view: "liste" })} />
-        <Kpi icon={Activity} color={STAGE_COLOR.demo} label="En cours" value={kpis.open.toLocaleString("fr-FR")} hint="ni gagnés ni perdus" href={filtersHref({ ...EMPTY_FILTERS })} />
+        <Kpi icon={Activity} color={STAGE_COLOR.r1} label="En cours" value={kpis.open.toLocaleString("fr-FR")} hint="ni signés ni refusés" href={filtersHref({ ...EMPTY_FILTERS })} />
         <Kpi
           icon={ListTodo}
-          color={kpis.overdue > 0 ? STAGE_COLOR.lost : STAGE_COLOR.meeting}
+          color={kpis.overdue > 0 ? STAGE_COLOR.lost : STAGE_COLOR.r3}
           label="À faire"
           value={(kpis.overdue + kpis.dueToday).toLocaleString("fr-FR")}
           hint={kpis.overdue > 0 ? `dont ${kpis.overdue.toLocaleString("fr-FR")} en retard` : "tâches du jour"}
           tone={kpis.overdue > 0 ? "danger" : kpis.dueToday > 0 ? "warning" : undefined}
           href={filtersHref({ ...EMPTY_FILTERS, view: "liste", action: kpis.overdue > 0 ? "overdue" : "today", sort: "action" })}
         />
-        <Kpi icon={Trophy} color={STAGE_COLOR.won} label="Gagnés ce mois" value={kpis.wonThisMonth.toLocaleString("fr-FR")} hint={kpis.winRate === null ? "aucune affaire close" : `${Math.round(kpis.winRate * 100)} % des affaires closes`} href={filtersHref({ ...EMPTY_FILTERS, view: "liste", stages: ["won"] })} />
-        <Kpi icon={Wallet} color={STAGE_COLOR.qualified} label="Valeur en cours" value={`${euros(kpis.openMonthlyValue)}`} hint="par mois, formules envisagées" className="col-span-2 lg:col-span-1" />
+        <Kpi icon={Trophy} color={STAGE_COLOR.won} label="Signatures ce mois" value={kpis.wonThisMonth.toLocaleString("fr-FR")} hint={kpis.winRate === null ? "aucune affaire close" : `${Math.round(kpis.winRate * 100)} % des affaires closes`} href={filtersHref({ ...EMPTY_FILTERS, view: "liste", stages: ["won"] })} />
+        <Kpi icon={Wallet} color={STAGE_COLOR.r2} label="Valeur en cours" value={`${euros(kpis.openMonthlyValue)}`} hint="par mois, formules envisagées" className="col-span-2 lg:col-span-1" />
       </div>
 
       {assistant ? <div className="mt-5">{assistant}</div> : null}
@@ -250,7 +255,7 @@ export function CrmClient({ role, reps, filters, kpis, facets, summary, list, co
             {list ? (
               <ContactTable admin={admin} reps={reps} list={list} filters={filters} now={now} total={list.total} exportHref={exportHref} onNavigate={go} tags={facets.tags.map((facet) => facet.value)} />
             ) : columns ? (
-              <PipelineBoard canDelete={admin} owners={admin && reps.length > 0 ? repNames : null} columns={columns} summary={summary} now={now} filters={filters} onAdd={(stage) => { setNewStage(stage); setModal("contact"); }} />
+              <PipelineBoard canDelete={admin} owners={admin && reps.length > 0 ? repNames : null} columns={columns} now={now} filters={filters} onAdd={(stage) => { setNewStage(stage); setModal("contact"); }} />
             ) : null}
           </div>
         </>
@@ -336,11 +341,12 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
   }, [resetKey]);
 
   const count = everything ? total : selected.size;
-  const run = (action: string, value = "", confirmText?: string) => {
+  const [scheduling, setScheduling] = useState<CrmStage | null>(null);
+  const run = (action: string, value = "", confirmText?: string, scheduledAt?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     startWork(async () => {
       const target = everything ? { query: filtersToParams({ ...filters, page: 1 }).toString() } : { ids: [...selected] };
-      const result = await bulkUpdate({ ...target, action, value });
+      const result = await bulkUpdate({ ...target, action, value, scheduledAt });
       setMessage(result.ok ? `${result.count.toLocaleString("fr-FR")} prospect${result.count > 1 ? "s" : ""} ${action === "delete" ? `mis à la corbeille` : "mis à jour"}.` : result.error);
       if (result.ok) {
         setSelected(new Set());
@@ -400,7 +406,10 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
                   value=""
                   disabled={working}
                   onChange={(event) => {
-                    if (event.target.value) run("stage", event.target.value);
+                    const next = event.target.value as CrmStage | "";
+                    if (!next) return;
+                    if (stageNeedsSchedule(next)) setScheduling(next);
+                    else run("stage", next);
                   }}
                 >
                   <option value="">Passer à l&apos;étape…</option>
@@ -475,6 +484,16 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
           {message}
         </p>
       ) : null}
+      <ScheduleModal
+        stage={scheduling}
+        subject={`${count.toLocaleString("fr-FR")} prospect${count > 1 ? "s" : ""}`}
+        busy={working}
+        onCancel={() => setScheduling(null)}
+        onConfirm={(scheduledAt) => {
+          if (scheduling) run("stage", scheduling, undefined, scheduledAt);
+          setScheduling(null);
+        }}
+      />
 
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[56rem] text-sm">
@@ -558,6 +577,13 @@ function ContactRow({ row, index, now, owner, checked, onCheck }: { row: Contact
   const name = displayName(row);
   const due = row.nextActionAt ? dueLabel(new Date(row.nextActionAt), now) : null;
   const place = [row.profession, [row.postalCode, row.city].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  const stage = stageOf(row.stage);
+  const [scheduling, setScheduling] = useState<CrmStage | null>(null);
+  const moveTo = (next: CrmStage, scheduledAt?: string) =>
+    startTransition(async () => {
+      await setStage({ id: row.id, stage: next, scheduledAt });
+      router.refresh();
+    });
   return (
     <tr style={{ "--row": Math.min(index, 14) } as CSSProperties} className={clsx("crm-row border-b border-cream-200 align-top transition-colors last:border-0", checked ? "bg-primary-50/60" : "hover:bg-cream-50")}>
       <td className="px-3 py-3 pointer-coarse:px-1 pointer-coarse:py-1">
@@ -599,26 +625,34 @@ function ContactRow({ row, index, now, owner, checked, onCheck }: { row: Contact
         {!row.email && !row.phone ? <span className="text-ink-500">—</span> : null}
       </td>
       <td className="px-3 py-3">
-        <span style={{ "--stage": STAGE_COLOR[isCrmStage(row.stage) ? row.stage : "new"] } as CSSProperties} className="crm-stage-pill inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-0.5">
-        <StageIcon stage={isCrmStage(row.stage) ? row.stage : "new"} size="xs" />
-        <select
-          value={isCrmStage(row.stage) ? row.stage : "new"}
-          aria-label={`Étape de ${name}`}
-          onChange={(event) =>
-            startTransition(async () => {
-              await setStage({ id: row.id, stage: event.target.value as CrmStage });
-              router.refresh();
-            })
-          }
-          className="cursor-pointer rounded-full bg-transparent py-0.5 pr-1 text-xs font-medium text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
-        >
-          {CRM_STAGES.map((stage) => (
-            <option key={stage} value={stage}>
-              {STAGE_META[stage].label}
-            </option>
-          ))}
-        </select>
+        <span style={{ "--stage": STAGE_COLOR[stage] } as CSSProperties} className="crm-stage-pill inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-0.5">
+          <StageIcon stage={stage} size="xs" />
+          <select
+            value={stage}
+            aria-label={`Étape de ${name}`}
+            onChange={(event) => {
+              const next = event.target.value as CrmStage;
+              if (stageNeedsSchedule(next)) setScheduling(next);
+              else moveTo(next);
+            }}
+            className="cursor-pointer rounded-full bg-transparent py-0.5 pr-1 text-xs font-medium text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+          >
+            {CRM_STAGES.map((entry) => (
+              <option key={entry} value={entry}>
+                {STAGE_META[entry].label}
+              </option>
+            ))}
+          </select>
         </span>
+        <ScheduleModal
+          stage={scheduling}
+          subject={name}
+          onCancel={() => setScheduling(null)}
+          onConfirm={(scheduledAt) => {
+            if (scheduling) moveTo(scheduling, scheduledAt);
+            setScheduling(null);
+          }}
+        />
       </td>
       {owner ? <td className="max-w-[10rem] truncate px-3 py-3 text-ink-700">{owner.name ?? <span className="text-ink-500">Non attribué</span>}</td> : null}
       <td className="max-w-[14rem] px-3 py-3">

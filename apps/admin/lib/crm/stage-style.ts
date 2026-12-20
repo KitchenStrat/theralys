@@ -2,38 +2,47 @@
  * Identité visuelle des étapes du CRM : une couleur et une icône par étape,
  * les mêmes partout (pipeline, liste, fiche, corbeille).
  *
- * Les six étapes en cours portent une teinte chacune, dans un ordre fixe : la
- * couleur suit l'étape, jamais son rang. Cet ordre alterne teintes froides et
- * chaudes pour que deux étapes voisines restent distinctes, y compris en
- * vision daltonienne (écart vérifié entre voisines, contraste d'au moins 3:1
- * sur fond blanc). « Client » et « Perdu » ne sont pas des teintes de série :
- * ce sont les couleurs d'état réussite et échec, toujours accompagnées de
- * leur icône et de leur libellé.
+ * La couleur suit l'étape, jamais son rang. Les trois rappels partagent une
+ * famille (orangés, de plus en plus soutenus), chaque rendez-vous a sa
+ * teinte, et son annulation la même icône barrée dans un gris neutre.
+ * « Pas intéressé », « Signature » et « Résiliation » portent les couleurs
+ * d'état (échec, réussite, perte), toujours accompagnées de leur icône et de
+ * leur libellé. Toutes tiennent un contraste d'au moins 3:1 sur fond blanc.
  */
 
-import { CalendarCheck, CircleX, FileText, Inbox, MonitorPlay, PhoneCall, Sparkles, Trophy, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarX, CircleX, Inbox, PhoneCall, Trophy, UserMinus, type LucideIcon } from "lucide-react";
 import type { CrmStage } from "./model";
 
 export const STAGE_COLOR: Record<CrmStage, string> = {
   new: "#0e97dd",
-  contacted: "#d9641c",
-  qualified: "#0a9d8f",
-  demo: "#6a5fd6",
-  meeting: "#b98300",
-  proposal: "#d2559f",
-  won: "#16a34a",
+  callback1: "#d9641c",
+  callback2: "#c2570f",
+  callback3: "#a3470c",
   lost: "#dc2626",
+  r1: "#6a5fd6",
+  r1_cancelled: "#7c8591",
+  r2: "#0a9d8f",
+  r2_cancelled: "#7c8591",
+  r3: "#b98300",
+  r3_cancelled: "#7c8591",
+  won: "#16a34a",
+  churned: "#be185d",
 };
 
 export const STAGE_ICON: Record<CrmStage, LucideIcon> = {
   new: Inbox,
-  contacted: PhoneCall,
-  qualified: Sparkles,
-  demo: MonitorPlay,
-  meeting: CalendarCheck,
-  proposal: FileText,
-  won: Trophy,
+  callback1: PhoneCall,
+  callback2: PhoneCall,
+  callback3: PhoneCall,
   lost: CircleX,
+  r1: CalendarCheck,
+  r1_cancelled: CalendarX,
+  r2: CalendarCheck,
+  r2_cancelled: CalendarX,
+  r3: CalendarCheck,
+  r3_cancelled: CalendarX,
+  won: Trophy,
+  churned: UserMinus,
 };
 
 /** Fonds d'avatar : des teintes douces, sans rapport avec les étapes (elles ne disent que « une autre personne »). */

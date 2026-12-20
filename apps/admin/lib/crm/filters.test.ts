@@ -10,7 +10,7 @@ describe("filtres de la liste, portés par l'adresse", () => {
     const filters = parseFilters({
       vue: "liste",
       q: "  dupont   albi ",
-      etape: "new,meeting,inconnue,new",
+      etape: "new,r1,inconnue,new",
       source: "landing",
       metier: "Sophrologue",
       ville: "Albi",
@@ -31,7 +31,7 @@ describe("filtres de la liste, portés par l'adresse", () => {
     expect(filters).toEqual({
       view: "liste",
       q: "dupont albi",
-      stages: ["new", "meeting"],
+      stages: ["new", "r1"],
       source: "landing",
       profession: "Sophrologue",
       city: "Albi",
@@ -67,9 +67,9 @@ describe("filtres de la liste, portés par l'adresse", () => {
   });
 
   it("critères actifs, leurs libellés, et le retrait d'un seul", () => {
-    const filters = { ...EMPTY_FILTERS, q: "albi", stages: ["meeting" as const], department: "81", importId: "b6bed027-6656-4734-926f-501605751fdc", action: "overdue" as const, page: 4 };
+    const filters = { ...EMPTY_FILTERS, q: "albi", stages: ["r1" as const], department: "81", importId: "b6bed027-6656-4734-926f-501605751fdc", action: "overdue" as const, page: 4 };
     expect(activeCriteria(filters)).toEqual(["q", "stages", "department", "importId", "action"]);
-    expect(criterionLabel(filters, "stages")).toBe("Étape : Rendez-vous");
+    expect(criterionLabel(filters, "stages")).toBe("Étape : R1");
     expect(criterionLabel(filters, "importId", { "b6bed027-6656-4734-926f-501605751fdc": "salon.csv" })).toBe("Liste : salon.csv");
     expect(criterionLabel(filters, "action")).toBe("Tâche en retard");
     expect(withoutCriterion(filters, "stages")).toMatchObject({ stages: [], q: "albi", page: 1 });
@@ -142,7 +142,7 @@ describe("export CSV", () => {
     postalCode: "81000",
     city: "Albi",
     website: null,
-    stage: "meeting",
+    stage: "r1",
     source: "landing",
     tags: ["salon", "à rappeler"],
     plan: "scale",
@@ -170,7 +170,7 @@ describe("export CSV", () => {
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     const [header, line] = csv.slice(1).split("\r\n");
     expect(header).toBe(EXPORT_HEADERS.join(";"));
-    expect(line).toContain('Claire;Dupont;"Cabinet ; Dupont";Sophrologue;claire@exemple.fr;06 12 34 56 78;14 rue de la Berbie;81000;Albi;;Rendez-vous;Demande sur la vitrine;salon, à rappeler;Site + Scale (annuel);');
+    expect(line).toContain('Claire;Dupont;"Cabinet ; Dupont";Sophrologue;claire@exemple.fr;06 12 34 56 78;14 rue de la Berbie;81000;Albi;;R1;Demande sur la vitrine;salon, à rappeler;Site + Scale (annuel);');
     expect(line).toContain(`"'=HYPERLINK(""http://x"")";20/11/2026;;oui;`);
     expect(csv.endsWith('18/11/2026\r\n')).toBe(true);
   });
@@ -194,11 +194,16 @@ describe("métier d'une fiche repris dans la fenêtre « Créer une démo »", (
 
 describe("corbeille : l'étape d'origine reste lisible", () => {
   it("reconnaît une fiche supprimée et l'étape qu'elle retrouvera", () => {
-    expect(isTrashed("meeting")).toBe(false);
-    expect(isTrashed(`${TRASH_PREFIX}meeting`)).toBe(true);
-    expect(stageOf("meeting")).toBe("meeting");
-    expect(stageOf(`${TRASH_PREFIX}meeting`)).toBe("meeting");
+    expect(isTrashed("r1")).toBe(false);
+    expect(isTrashed(`${TRASH_PREFIX}r1`)).toBe(true);
+    expect(stageOf("r1")).toBe("r1");
+    expect(stageOf(`${TRASH_PREFIX}r1`)).toBe("r1");
     expect(stageOf(`${TRASH_PREFIX}won`)).toBe("won");
+    // Une fiche restée à une étape de l'ancien pipeline se lit dans la case qui lui succède, corbeille comprise
+    expect(stageOf("meeting")).toBe("r1");
+    expect(stageOf("demo")).toBe("callback1");
+    expect(stageOf(`${TRASH_PREFIX}proposal`)).toBe("r2");
+    expect(stageOf("inconnue")).toBe("new");
   });
 
   it("étape inconnue : retour au début du pipeline", () => {

@@ -58,9 +58,14 @@ export default async function RepPage({ params }: { params: Params }) {
             </p>
           </div>
         </div>
-        <Link href={prospectsHref} className="inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-600 pointer-coarse:min-h-11">
-          Voir ses prospects
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/crm/tableau-de-bord?commercial=${rep.id}`} className="inline-flex items-center rounded-full border border-ink-300 bg-white px-4 py-2 text-sm font-medium text-ink-900 hover:bg-cream-100 pointer-coarse:min-h-11">
+            Chiffre d&apos;affaires et résiliations
+          </Link>
+          <Link href={prospectsHref} className="inline-flex items-center rounded-full bg-primary-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-600 pointer-coarse:min-h-11">
+            Voir ses prospects
+          </Link>
+        </div>
       </div>
 
       <div className="mt-4">
@@ -68,10 +73,10 @@ export default async function RepPage({ params }: { params: Params }) {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={Activity} color={STAGE_COLOR.demo} label="Prospects en cours" value={stats.open.toLocaleString("fr-FR")} hint={`sur ${stats.total.toLocaleString("fr-FR")} au total`} />
-        <Stat icon={Wallet} color={STAGE_COLOR.qualified} label="Valeur en cours" value={euros(stats.openMonthlyValue)} hint="par mois, formules envisagées" />
-        <Stat icon={Trophy} color={STAGE_COLOR.won} label="Gagnés ce mois" value={stats.wonThisMonth.toLocaleString("fr-FR")} hint={stats.wonThisMonthValue > 0 ? `${euros(stats.wonThisMonthValue)} par mois` : "depuis le 1er"} />
-        <Stat icon={ListTodo} color={stats.overdueTasks > 0 ? STAGE_COLOR.lost : STAGE_COLOR.meeting} label="Tâches en retard" value={stats.overdueTasks.toLocaleString("fr-FR")} hint="sur ses prospects" tone={stats.overdueTasks > 0 ? "danger" : undefined} />
+        <Stat icon={Activity} color={STAGE_COLOR.r1} label="Prospects en cours" value={stats.open.toLocaleString("fr-FR")} hint={`sur ${stats.total.toLocaleString("fr-FR")} au total`} />
+        <Stat icon={Wallet} color={STAGE_COLOR.r2} label="Valeur en cours" value={euros(stats.openMonthlyValue)} hint="par mois, formules envisagées" />
+        <Stat icon={Trophy} color={STAGE_COLOR.won} label="Signatures ce mois" value={stats.wonThisMonth.toLocaleString("fr-FR")} hint={stats.wonThisMonthValue > 0 ? `${euros(stats.wonThisMonthValue)} par mois` : "depuis le 1er"} />
+        <Stat icon={ListTodo} color={stats.overdueTasks > 0 ? STAGE_COLOR.lost : STAGE_COLOR.r3} label="Tâches en retard" value={stats.overdueTasks.toLocaleString("fr-FR")} hint="sur ses prospects" tone={stats.overdueTasks > 0 ? "danger" : undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">

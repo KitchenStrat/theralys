@@ -2,7 +2,8 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, leads, prospects } from "@theralys/db";
 import { requireStaff } from "@/lib/auth";
 import type { CrmViewer } from "@/lib/crm/access";
-import { crmState, listContacts, loadFacets, loadKpis, pipelineColumns, stageSummary, syncLeadsIntoCrm } from "@/lib/crm/data";
+import { syncChurnedContacts } from "@/lib/crm/dashboard";
+import { adoptCurrentStages, crmState, listContacts, loadFacets, loadKpis, pipelineColumns, stageSummary, syncLeadsIntoCrm } from "@/lib/crm/data";
 import { parseFilters } from "@/lib/crm/filters";
 import { knowledgeCounts, knowledgeState } from "@/lib/crm/knowledge/store";
 import { listRepOptions } from "@/lib/crm/team";
@@ -62,8 +63,12 @@ export default async function CrmPage({ searchParams }: { searchParams: SearchPa
     );
   }
 
+  // Les fiches restées à une étape de l'ancien pipeline rejoignent leur nouvelle case (sans effet ensuite)
+  await adoptCurrentStages(db);
   // Les demandes de la vitrine et les démos entrent dans le CRM sans propriétaire : c'est l'admin qui les reçoit et les attribue
   if (admin) await syncLeadsIntoCrm(db);
+  // Un abonnement résilié fait passer son client en « Résiliation »
+  await syncChurnedContacts(db, viewer).catch((error) => console.error(`[crm] résiliations non reprises : ${error instanceof Error ? error.message.slice(0, 160) : "erreur"}`));
   const parsed = parseFilters(await searchParams);
   // Le filtre « Commercial » n'existe que pour l'admin
   const filters = admin ? parsed : { ...parsed, owner: "" };
