@@ -25,7 +25,16 @@ sections stockées en base.
   toutes par `SectionPhoto` : un cadre portrait 4:5 dont la taille ne dépend
   que de l'écran — la moitié de la page sur ordinateur (jusqu'à 600 × 750 px),
   jamais la hauteur du texte —, aux bords fondus dans le fond (`.photo-fade`) ;
-  sans photo, le même cadre en dégradé. La section Contact, sur fond clair, montre une fiche par
+  sans photo, le même cadre en dégradé. Dans « À propos », la photo et le
+  texte forment un bloc de même hauteur (`folded-text.tsx`, `.hy-fold` dans
+  `globals.css`) : le texte se replie à la hauteur de la photo et se déroule
+  avec « Lire la suite » ; déroulé, la photo suit la lecture sur ordinateur.
+  Le calage est fait par la mise en page, sans mesure ni saut à l'affichage ;
+  sur téléphone, le texte se replie à hauteur fixe. Un texte court ne montre
+  aucun bouton ; tout le texte reste dans la page (référencement, lecteurs
+  d'écran, affichage sans script). Les repères pratiques (durée, tarif,
+  remboursement) restent visibles sous le bloc, sur toute la largeur.
+  La section Contact, sur fond clair, montre une fiche par
   cabinet (`lib/cabinets.ts` → `sitePlaces` : fiche Google ou adresse du
   contact, puis cabinets supplémentaires), avec des onglets quand il y en a
   plusieurs (`cabinet-tabs.tsx`). `fallback-image.tsx` remplace toute image

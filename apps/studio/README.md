@@ -59,6 +59,9 @@ cliquable (pont postMessage `hy:hello` / `hy:ready` / `hy:select` / `hy:focus` /
 - **À propos** : la pastille au-dessus du titre s'accorde au genre du
   praticien (« Votre praticienne », « Votre praticien », `practitionerBadge`) ;
   le champ « Pastille au-dessus du titre » la remplace par un libellé libre.
+  Sur le site, un texte plus haut que la photo se replie derrière « Lire la
+  suite » : le bouton fonctionne aussi dans l'aperçu de l'éditeur (les
+  éléments marqués `data-hy-live` ne sélectionnent pas la section).
 - **Style** : inchangé (teinte, intensité, polices, coins, ambiance).
 
 Paramètres (modale) : Identité, Logo, Aperçu du lien, Icône du navigateur,

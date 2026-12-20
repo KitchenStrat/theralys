@@ -34,6 +34,8 @@ import { useEffect } from "react";
  *                                   depuis la page d'accueil.
  *
  * Les attributs `data-hy-*` sont posés par `Sections` (components/sections.tsx).
+ * Un élément marqué `data-hy-live` (bouton « Lire la suite ») reste cliquable
+ * en mode édition : son clic n'est pas capté.
  */
 export function EditorBridge({ allowedOrigin }: { allowedOrigin: string }) {
   useEffect(() => {
@@ -133,6 +135,8 @@ export function EditorBridge({ allowedOrigin }: { allowedOrigin: string }) {
 
     function onClick(event: MouseEvent) {
       if (!editorWindow || !editorOrigin) return;
+      // Les boutons qui ne font que dérouler un texte (`data-hy-live`) gardent leur rôle dans l'aperçu
+      if ((event.target as HTMLElement).closest("[data-hy-live]")) return;
       const target = (event.target as HTMLElement).closest<HTMLElement>(
         "[data-hy-section], [data-hy-shared]",
       );

@@ -167,6 +167,46 @@
   transform: none;
 }
 
+/* ── Texte replié à la hauteur de la photo voisine (« À propos », FoldedText) ──
+   Replié sur grand écran, le bloc de texte sort du flux et remplit la cellule
+   de la grille : la hauteur de la rangée est alors celle de la photo seule, et
+   le texte prend la place qui reste entre le titre et les boutons. Sur
+   téléphone et tablette (photo au-dessus), il se replie à une hauteur fixe. */
+.hy-fold-body {
+  overflow: hidden;
+}
+.hy-fold[data-fold="closed"] .hy-fold-body {
+  max-height: 20rem;
+}
+.hy-fold[data-fold="closed"][data-overflow] .hy-fold-body {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
+}
+@media (min-width: 1024px) {
+  .hy-fold {
+    position: relative;
+    align-self: stretch;
+  }
+  .hy-fold[data-fold="closed"] .hy-fold-box {
+    position: absolute;
+    inset: 0;
+    justify-content: center;
+  }
+  .hy-fold[data-fold="closed"] .hy-fold-body {
+    max-height: none;
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+}
+/* Section dont un élément suit le défilement (`position: sticky`) : elle rogne
+   ce qui dépasse sans devenir une zone de défilement, ce que ferait
+   `overflow: hidden`. Les navigateurs sans `overflow: clip` gardent `hidden`. */
+@supports (overflow: clip) {
+  .hy-clip {
+    overflow: clip;
+  }
+}
+
 /* Boutons : ombre colorée + léger décollement au survol */
 .btn-glow {
   box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--site-primary) 60%, transparent);

@@ -24,6 +24,7 @@ import { cabinetAddressLine, cabinetMapsUrl, sitePlaces, visibleCabinets, type S
 import type { EditorRef } from "@/lib/editor-refs";
 import { CabinetTabs } from "./cabinet-tabs";
 import { FallbackImage } from "./fallback-image";
+import { FoldedText } from "./folded-text";
 import { GoogleG, GoogleReviewsCarousel, GoogleStars } from "./google-reviews";
 import { Markdown } from "./markdown";
 import { RdvButton } from "./rdv-button";
@@ -816,11 +817,28 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
  * gauche et le cadre en dégradé à droite. La pastille s'accorde au genre du
  * praticien (« Votre praticienne », « Votre praticien »), sauf libellé saisi.
  */
+/**
+ * Longueur de texte au-delà de laquelle la colonne « À propos » dépasse en
+ * général de sa photo : le bouton « Lire la suite » est alors rendu dès le
+ * serveur. Simple estimation — le navigateur mesure ensuite et corrige.
+ */
+const ABOUT_FOLD_CHARS = 420;
+
+/**
+ * « À propos » : la photo et le texte forment un bloc de même hauteur. Le
+ * texte se replie à la hauteur de la photo et se déroule avec « Lire la
+ * suite » (`FoldedText`) ; déroulé, la photo reste à l'écran pendant qu'on
+ * lit (elle suit le défilement sur grand écran).
+ */
 function About({ section, ctx }: { section: Extract<Section, { type: "about" }>; ctx: SectionContext }) {
   const hasPhoto = Boolean(section.imageUrl);
   const badge = section.badge?.trim() || practitionerBadge(ctx.gender);
+  const cards = section.infoCards ?? [];
+  const likelyLong = section.paragraphs.join(" ").length > ABOUT_FOLD_CHARS;
+  // La photo garde sa place en haut de la colonne et suit la lecture quand le texte est déroulé
+  const photoCell = "reveal lg:sticky lg:top-24 lg:self-start";
   return (
-    <section id="a-propos" className="wave-bg relative scroll-mt-20 overflow-hidden py-12 lg:py-24">
+    <section id="a-propos" className="hy-clip wave-bg relative scroll-mt-20 overflow-hidden py-12 lg:py-24">
       <div
         aria-hidden
         className="glow h-96 w-96 opacity-50"
@@ -830,57 +848,71 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
           background: "radial-gradient(circle, color-mix(in srgb, var(--site-primary) 22%, transparent), transparent 70%)",
         }}
       />
-      <div
-        className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 lg:grid-cols-2 lg:gap-12"
-      >
+      <div className="relative mx-auto max-w-7xl px-4">
+        {/* La photo et le texte ont leur propre grille : c'est dans ses limites que la photo suit le défilement */}
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-12">
         {hasPhoto ? (
-          <div className="reveal">
+          <div className={photoCell}>
             <SectionPhoto url={section.imageUrl} focus={section.imageFocus} />
           </div>
         ) : null}
-        <div className="reveal min-w-0">
-          <Pill>{badge}</Pill>
-          <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]">
-            <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
-          </h2>
-          <div className="mt-7 space-y-4 text-xl opacity-85">
+        <FoldedText
+          className="reveal"
+          bodyClassName="mt-7"
+          likelyLong={likelyLong}
+          header={
+            <>
+              <div>
+                <Pill>{badge}</Pill>
+              </div>
+              <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]">
+                <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
+              </h2>
+            </>
+          }
+          footer={
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
+              {ctx.phone ? <PhoneButton phone={ctx.phone} /> : null}
+            </div>
+          }
+        >
+          <div className="space-y-4 text-xl opacity-85">
             {section.paragraphs.map((p, i) => (
               <div key={i} className="leading-relaxed">
                 <RichBlocks text={p} />
               </div>
             ))}
           </div>
-          {section.infoCards && section.infoCards.length > 0 ? (
-            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {section.infoCards.map((card, i) => (
-                <div
-                  key={i}
-                  style={{ transitionDelay: `${Math.min(i, 4) * 80}ms` }}
-                  className="reveal rounded-[var(--r-md)] bg-[var(--site-soft)]/60 p-6 text-center"
-                >
-                  <span className="mx-auto flex h-11 w-11 items-center justify-center text-[var(--site-primary)]">
-                    <SectionIcon name={card.icon} size={30} />
-                  </span>
-                  <h3 className="mt-2.5 text-lg font-bold">
-                    <Rich text={card.title} strongClass="text-[var(--site-primary)]" />
-                  </h3>
-                  <div className="mt-1.5 text-[0.95rem] leading-relaxed opacity-80">
-                    <RichBlocks text={card.text} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          <div className="mt-9 flex flex-wrap items-center gap-3">
-            <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
-            {ctx.phone ? <PhoneButton phone={ctx.phone} /> : null}
-          </div>
-        </div>
+        </FoldedText>
         {hasPhoto ? null : (
-          <div className="reveal" style={{ transitionDelay: "120ms" }}>
+          <div className={photoCell} style={{ transitionDelay: "120ms" }}>
             <SectionPhoto />
           </div>
         )}
+        </div>
+        {/* Repères pratiques (durée, tarif, remboursement) : toujours visibles, sous la photo et le texte */}
+        {cards.length > 0 ? (
+          <div data-testid="a-propos-reperes" className="mt-8 grid gap-4 md:grid-cols-3 lg:mt-12">
+            {cards.map((card, i) => (
+              <div
+                key={i}
+                style={{ transitionDelay: `${Math.min(i, 4) * 80}ms` }}
+                className="reveal rounded-[var(--r-md)] bg-[var(--site-soft)]/60 p-6 text-center"
+              >
+                <span className="mx-auto flex h-11 w-11 items-center justify-center text-[var(--site-primary)]">
+                  <SectionIcon name={card.icon} size={30} />
+                </span>
+                <h3 className="mt-2.5 text-lg font-bold">
+                  <Rich text={card.title} strongClass="text-[var(--site-primary)]" />
+                </h3>
+                <div className="mt-1.5 text-[0.95rem] leading-relaxed opacity-80">
+                  <RichBlocks text={card.text} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   );
