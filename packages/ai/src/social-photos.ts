@@ -116,6 +116,13 @@ const PHOTO_SIZE: Record<SocialFormat, { width: number; height: number }> = {
   story: { width: 1088, height: 1936 },
 };
 
+/**
+ * Nombre de résultats de la banque d'images parmi lesquels la photo est
+ * tirée : assez pour que deux contenus au même sujet diffèrent, pas plus —
+ * au-delà, les résultats ne montrent plus ce que dit le titre.
+ */
+const STOCK_POOL = 4;
+
 const ARTICLE_PILLARS: readonly SocialPillar[] = ["nouvel_article", "article"];
 
 /**
@@ -137,13 +144,15 @@ function hash(value: string): number {
 
 async function fetchPhoto(kind: "ai" | "stock", post: FinalizedPost, options: SocialPhotoOptions, providers: SocialPhotoProviders): Promise<CoverPhoto | null> {
   const cover = post.content.slides[0];
-  const query = stockQueryFor(`${post.topic} ${cover?.title ?? ""}`, options.practitioner.profession);
+  // La recherche écrite par le rédacteur pour ce sujet ; à défaut, celle déduite du titre
+  const query = post.photoQuery ?? stockQueryFor(`${post.topic} ${cover?.title ?? ""}`, options.practitioner.profession);
   const size = PHOTO_SIZE[post.format];
   const seed = `${options.seed}:${post.scheduledFor}:${post.topic}`;
   try {
     if (kind === "stock") {
       if (providers.stock.mode === "mock" && !options.allowPlaceholders) return null;
-      const found = await providers.stock.find({ query, ...size, seed });
+      // Parmi les premiers résultats seulement : les suivants s'éloignent du sujet
+      const found = await providers.stock.find({ query, ...size, seed, pool: STOCK_POOL });
       return found && isSocialPhotoUrl(found.url) ? { url: found.url, origin: "stock" } : null;
     }
     const image = await providers.images.generate({
@@ -167,11 +176,12 @@ const CONCURRENCY = 3;
  * réglage. « Mixte » alterne banque d'images et IA d'un contenu au suivant,
  * et se rabat sur l'autre si la première ne donne rien ; « IA » et « Banque
  * d'images » ne débordent jamais l'un sur l'autre. L'ordre des contenus est
- * gardé ; l'indication `photoWanted` ne ressort pas.
+ * gardé ; les indications de passage (`photoWanted`, `photoQuery`) ne
+ * ressortent pas.
  */
 export async function sourceSocialPhotos(posts: readonly FinalizedPost[], options: SocialPhotoOptions, providers: SocialPhotoProviders): Promise<FinalizedPost[]> {
   const out = posts.map((post) => {
-    const { photoWanted: _wanted, ...rest } = post;
+    const { photoWanted: _wanted, photoQuery: _query, ...rest } = post;
     // Une photo du site qui reste en place est dite telle
     const cover = rest.content.slides[0];
     if (!cover?.imageUrl || cover.imageOrigin) return rest;

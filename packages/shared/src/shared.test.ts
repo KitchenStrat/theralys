@@ -7,6 +7,17 @@ import {
 } from "./preview-token";
 import { readingTimeMinutes, relativeTimeFr, reviewDateFr } from "./dates";
 import { slugify, uniqueSlug } from "./slug";
+import { practitionerBadge } from "./content";
+
+describe("practitionerBadge", () => {
+  it("accorde la pastille au genre du praticien, sans forme double", () => {
+    expect(practitionerBadge("feminin")).toBe("Votre praticienne");
+    expect(practitionerBadge("masculin")).toBe("Votre praticien");
+    // Site sans fiche praticien : un libellé neutre
+    expect(practitionerBadge(null)).toBe("À propos");
+    expect(practitionerBadge(undefined)).toBe("À propos");
+  });
+});
 
 describe("slugify", () => {
   it("retire les accents et normalise", () => {

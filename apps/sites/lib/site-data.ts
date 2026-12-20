@@ -95,6 +95,20 @@ export const getMotifPages = cache(async (site: Site): Promise<Page[]> => {
   return enabled.slice(0, motifPagesAllowance(site.plan));
 });
 
+/**
+ * Nom de chaque spécialité du site (pages activées ou non), dans l'ordre des
+ * pages : libellé du thème d'un article sur le blog, même quand sa page de
+ * spécialité a été désactivée depuis.
+ */
+export const getMotifTitles = cache(async (siteId: string): Promise<{ slug: string; title: string }[]> => {
+  const db = getDb();
+  return db.query.pages.findMany({
+    where: and(eq(pages.siteId, siteId), eq(pages.type, "motif")),
+    orderBy: (p, { asc }) => [asc(p.position)],
+    columns: { slug: true, title: true },
+  });
+});
+
 export async function getMotifPage(
   site: Site,
   slug: string,

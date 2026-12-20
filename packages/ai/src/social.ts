@@ -108,6 +108,12 @@ export type FinalizedPost = {
    * (`sourceSocialPhotos`). Indication de passage, jamais enregistrée.
    */
   photoWanted?: boolean;
+  /**
+   * Recherche de photo écrite par le rédacteur pour CE sujet (mots anglais :
+   * ce que l'on doit voir). Sert à `sourceSocialPhotos` pour choisir une
+   * photo qui correspond au titre. Indication de passage, jamais enregistrée.
+   */
+  photoQuery?: string;
 };
 
 export type SocialGenerator = {
@@ -156,6 +162,7 @@ export type SocialPostDraft = {
   altText: string;
   sourceRefs: string[];
   note?: string;
+  photoQuery?: string;
 };
 export type SocialPlan = { posts: SocialPostDraft[] };
 
@@ -174,6 +181,8 @@ export const socialPostSchema = z.object({
   altText: z.string().trim().min(10).max(500),
   sourceRefs: z.array(z.string().trim().min(3).max(120)).min(1).max(12),
   note: z.string().trim().max(300).optional(),
+  /** Recherche de banque d'images pour le sujet (cf. `cleanPhotoQuery`) : large ici, bornée par le code */
+  photoQuery: z.string().trim().max(200).optional(),
 });
 
 /**
@@ -395,6 +404,21 @@ function cleanInline(text: string): string {
 
 function cleanTitle(text: string, max: number): string {
   return truncateAtWord(cleanInline(text), max);
+}
+
+/**
+ * Recherche de photo écrite par le modèle, ramenée à ce qu'une banque
+ * d'images comprend : des mots anglais simples (lettres, espaces, tirets), 2
+ * à 8 mots. Tout le reste (phrase, ponctuation, texte français accentué,
+ * consigne glissée) est écarté : la recherche de repli prend alors le relais.
+ */
+export function cleanPhotoQuery(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const text = value.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!/^[a-z][a-z -]*$/.test(text)) return undefined;
+  const words = text.split(" ").filter(Boolean);
+  if (words.length < 2 || words.length > 8) return undefined;
+  return words.join(" ");
 }
 
 /** Lignes « - » au-delà de `max` supprimées (les autres lignes sont conservées). */
@@ -773,6 +797,7 @@ function finalizeOne(draft: SocialPostDraft, frame: PostFrame, ctx: PostContext)
   // Repli projection : le sujet du calendrier suit le contenu réellement rendu, pas l'avis abandonné
   const topic = (projection ? slides[0]?.title : cleanTitle(draft.topic, TOPIC_MAX)) || slides[0]?.title || "Publication";
   const note = draft.note ? cleanTitle(draft.note, NOTE_MAX) : "";
+  const photoQuery = cleanPhotoQuery(draft.photoQuery);
 
   // Sources : ids inconnus retirés, vide → accueil, enrichis, requête → « Votre demande »
   const seen = new Set<string>();
@@ -804,6 +829,7 @@ function finalizeOne(draft: SocialPostDraft, frame: PostFrame, ctx: PostContext)
       generator: ctx.generator,
     },
     ...(photoWanted ? { photoWanted: true } : {}),
+    ...(photoQuery ? { photoQuery } : {}),
   };
 }
 

@@ -121,10 +121,13 @@ export default async function SiteLayout({ children, params }: Props) {
                 name: prospect.googleBusinessName,
                 address: prospect.googleAddress,
                 placeId: prospect.googlePlaceId,
+                photoUrl: prospect.googlePhotoUrl,
               }
             : null
         }
         phone={phone}
+        contactAddress={contact?.address ?? null}
+        city={prospect?.city ?? null}
       />
       {/* Aperçu de l'éditeur ou d'un article non publié : ni bandeau cookies, ni
           mesure d'audience, ni traceurs — le praticien n'est pas un visiteur, et

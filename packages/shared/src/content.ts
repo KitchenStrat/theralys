@@ -135,9 +135,25 @@ export type SpecialtiesSection = {
   }[];
 };
 
+/** Genre du praticien (accords du site : « Votre praticien », « Votre praticienne »). */
+export type PractitionerGender = "feminin" | "masculin";
+
+/**
+ * Pastille de la section « à propos » : accordée au genre du praticien. Sans
+ * genre connu (site sans fiche praticien), un libellé neutre — jamais de
+ * forme double (« praticien·ne »).
+ */
+export function practitionerBadge(gender: PractitionerGender | null | undefined): string {
+  if (gender === "feminin") return "Votre praticienne";
+  if (gender === "masculin") return "Votre praticien";
+  return "À propos";
+}
+
 export type AboutSection = {
   type: "about";
   hidden?: boolean;
+  /** Pastille au-dessus du titre ; vide : accordée au genre du praticien (`practitionerBadge`) */
+  badge?: string;
   title: string;
   paragraphs: string[];
   imageUrl?: string;
@@ -203,6 +219,10 @@ export type FaqSection = {
   hidden?: boolean;
   title: string;
   items: { question: string; answer: string }[];
+  /** Photo facultative, sous le titre */
+  imageUrl?: string;
+  /** Point de la photo à garder visible (cf. `image-focus.ts`) */
+  imageFocus?: ImageFocus;
 };
 
 export type ContactSection = {

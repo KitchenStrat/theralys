@@ -11,14 +11,19 @@ import {
   futureBodyText,
   imageFocusPosition,
   isSectionVisible,
+  practitionerBadge,
   reviewDateFr,
   sectionIconMarkup,
   SECTION_LABELS,
   specialtyIconFor,
+  type ImageFocus,
+  type PractitionerGender,
   type Section,
 } from "@theralys/shared";
-import { cabinetAddressLine, cabinetMapsUrl, visibleCabinets } from "@/lib/cabinets";
+import { cabinetAddressLine, cabinetMapsUrl, sitePlaces, visibleCabinets, type SitePlace } from "@/lib/cabinets";
 import type { EditorRef } from "@/lib/editor-refs";
+import { CabinetTabs } from "./cabinet-tabs";
+import { FallbackImage } from "./fallback-image";
 import { GoogleG, GoogleReviewsCarousel, GoogleStars } from "./google-reviews";
 import { Markdown } from "./markdown";
 import { RdvButton } from "./rdv-button";
@@ -40,6 +45,10 @@ export type SectionContext = {
   /** Coordonnées extraites de la section contact (réutilisées par le hero) */
   phone?: string | null;
   address?: string | null;
+  /** Genre du praticien (fiche praticien) : accorde « Votre praticien / praticienne » */
+  gender?: PractitionerGender | null;
+  /** Ville du praticien : repli du titre de la fiche du cabinet quand l'adresse n'en donne pas */
+  city?: string | null;
 };
 
 /**
@@ -219,35 +228,64 @@ function DotsRow({ className = "" }: { className?: string }) {
   );
 }
 
-/** Photo aux coins très arrondis (arche) avec repli dégradé sans image. */
-function ArchImage({
+/**
+ * Largeur du cadre photo, la même dans toutes les sections : elle ne dépend
+ * que de l'écran (téléphone, tablette, ordinateur), jamais du texte voisin.
+ */
+const PHOTO_FRAME = "relative mx-auto aspect-[4/5] w-full max-w-[17rem] sm:max-w-[22rem] lg:max-w-[26rem] xl:max-w-[28rem]";
+
+/**
+ * Photo de section : un seul cadre partout (accueil, projection, à propos,
+ * questions fréquentes) — portrait 4:5, le format de l'outil de cadrage du
+ * studio : ce que le praticien a cadré est exactement ce que le site montre.
+ * La section prend la hauteur de son texte ; la photo, elle, garde sa taille.
+ * Une photo d'un autre format remplit le cadre, calée sur son point d'intérêt
+ * (`imageFocus`). Sans photo : le même cadre, en dégradé.
+ *
+ * `children` : éléments posés sur le cadre (badges chiffrés de l'accueil).
+ */
+function SectionPhoto({
   url,
-  alt,
-  arch = "tl",
+  focus,
+  animated = false,
   className = "",
+  children,
 }: {
   url?: string;
-  alt: string;
-  arch?: "tl" | "top";
+  focus?: ImageFocus;
+  /** Lent zoom d'entrée (accueil) */
+  animated?: boolean;
   className?: string;
+  children?: ReactNode;
 }) {
-  const radius =
-    arch === "top"
-      ? "rounded-[var(--r-xl)] rounded-t-[var(--r-arch)]"
-      : "rounded-[var(--r-xl)] lg:rounded-tl-[var(--r-arch)]";
-  if (!url) {
-    return (
-      <div
-        aria-hidden
-        className={`${radius} bg-gradient-to-br from-[var(--site-soft)] via-[var(--site-soft)] to-[var(--site-primary)]/30 ${className}`}
-      />
-    );
-  }
-  return <img src={url} alt={alt} className={`${radius} object-cover ${className}`} />;
+  const position = imageFocusPosition(focus);
+  const empty = (
+    <div
+      aria-hidden
+      className="h-full w-full bg-gradient-to-br from-[var(--site-soft)] via-[var(--site-soft)] to-[var(--site-primary)]/30"
+    />
+  );
+  return (
+    <div data-hy-photo className={`${PHOTO_FRAME} ${className}`}>
+      <div className="h-full w-full overflow-hidden rounded-[var(--r-xl)] shadow-xl shadow-black/10">
+        {url ? (
+          <FallbackImage
+            src={url}
+            className={`h-full w-full object-cover ${animated ? "hy-kenburns" : ""}`}
+            style={{ objectPosition: position, transformOrigin: position }}
+            fallback={empty}
+          />
+        ) : (
+          empty
+        )}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 /** Bouton téléphone en pilule contour. */
-function PhoneButton({ phone, onDark = false }: { phone: string; onDark?: boolean }) {
+export function PhoneButton({ phone, onDark = false }: { phone: string; onDark?: boolean }) {
   return (
     <a
       href={`tel:${phone.replace(/\s/g, "")}`}
@@ -458,9 +496,8 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
   const cardInner = (
     <>
       {ctx.googlePhotoUrl ? (
-        <img
+        <FallbackImage
           src={ctx.googlePhotoUrl}
-          alt=""
           referrerPolicy="no-referrer"
           className="h-12 w-12 shrink-0 rounded-full object-cover"
         />
@@ -514,7 +551,7 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
           className="inline-flex max-w-full items-center gap-3 rounded-[var(--r-md)] bg-[var(--site-surface)] px-5 py-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
         >
           {cabinet.photoUrl ? (
-            <img src={cabinet.photoUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+            <FallbackImage src={cabinet.photoUrl} className="h-12 w-12 shrink-0 rounded-full object-cover" />
           ) : null}
           <span className="min-w-0">
             <span className="block text-sm font-semibold">{cabinet.name}</span>
@@ -549,33 +586,32 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
   );
 
   const stats = section.stats ?? [];
+  const hasPhoto = Boolean(section.imageUrl);
 
-  // Sans photo : mise en page d'origine avec panneau dégradé
-  if (!section.imageUrl) {
-    return (
-      <section className="relative overflow-hidden">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 lg:grid-cols-[1.05fr_1fr] lg:py-20">
-          <div className="hy-rise">{content}</div>
-          <div className="relative">
-            <ArchImage url={undefined} alt="" className="h-full max-h-[30rem] min-h-[20rem] w-full lg:min-h-[26rem]" />
-            {stats[0] ? (
-              <div className="hy-rise absolute left-4 top-6">
-                <StatBadge stat={stats[0]} />
-              </div>
-            ) : null}
-            {stats[1] ? (
-              <div className="hy-rise absolute bottom-6 right-4" style={{ animationDelay: "0.25s" }}>
-                <StatBadge stat={stats[1]} />
-              </div>
-            ) : null}
-          </div>
+  // La photo tient dans le cadre commun à toutes les sections : la section
+  // prend la hauteur de son texte. Sans photo, le même cadre en dégradé porte
+  // les badges chiffrés et passe après le texte.
+  const badge = "hy-rise absolute max-w-[15rem]";
+  const photo = (
+    <SectionPhoto url={section.imageUrl} focus={section.imageFocus} animated>
+      {stats[0] ? (
+        <div className={`${badge} -left-3 top-6 sm:-left-6`}>
+          <StatBadge stat={stats[0]} />
         </div>
-        <DotsRow className="pb-10 text-[var(--site-primary)] lg:pb-12" />
-      </section>
-    );
-  }
+      ) : null}
+      {stats[1] ? (
+        <div className={`${badge} -right-3 bottom-24 sm:-right-6`} style={{ animationDelay: "0.25s" }}>
+          <StatBadge stat={stats[1]} />
+        </div>
+      ) : null}
+      {stats[2] ? (
+        <div className={`${badge} -left-3 bottom-6 hidden sm:block sm:-left-6`} style={{ animationDelay: "0.4s" }}>
+          <StatBadge stat={stats[2]} />
+        </div>
+      ) : null}
+    </SectionPhoto>
+  );
 
-  // Avec photo : hero cinématique — image pleine hauteur fondue dans le fond
   return (
     <section className="relative overflow-hidden">
       <div
@@ -587,64 +623,14 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
           background: "radial-gradient(circle, color-mix(in srgb, var(--site-primary) 16%, transparent), transparent 70%)",
         }}
       />
-      <div aria-hidden className="absolute inset-y-0 left-0 hidden w-[47%] overflow-hidden lg:block">
-        <img
-          src={section.imageUrl}
-          alt=""
-          className="hy-kenburns h-full w-full object-cover"
-          style={{
-            objectPosition: imageFocusPosition(section.imageFocus),
-            transformOrigin: imageFocusPosition(section.imageFocus),
-            maskImage:
-              "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 96%, transparent 98.5%)",
-            WebkitMaskImage:
-              "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 96%, transparent 98.5%)",
-            maskComposite: "intersect",
-            WebkitMaskComposite: "source-in",
-          }}
-        />
-      </div>
-      <div className="relative lg:hidden">
-        <img
-          src={section.imageUrl}
-          alt=""
-          className="max-h-[44vh] w-full object-cover"
-          style={{
-            objectPosition: imageFocusPosition(section.imageFocus, "top"),
-            maskImage: "linear-gradient(to bottom, black 96%, transparent 98.5%)",
-            WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 98.5%)",
-          }}
-        />
-        {stats[0] ? (
-          <div className="hy-rise absolute left-4 top-4">
-            <StatBadge stat={stats[0]} />
-          </div>
-        ) : null}
-      </div>
-      {stats.length > 0 ? (
-        <div className="pointer-events-none absolute inset-y-0 left-0 hidden w-[47%] lg:block">
-          {stats[0] ? (
-            <div className="hy-rise absolute left-10 top-12">
-              <StatBadge stat={stats[0]} />
-            </div>
-          ) : null}
-          {stats[1] ? (
-            <div className="hy-rise absolute bottom-14 right-6" style={{ animationDelay: "0.25s" }}>
-              <StatBadge stat={stats[1]} />
-            </div>
-          ) : null}
-          {stats[2] ? (
-            <div className="hy-rise absolute bottom-14 left-10" style={{ animationDelay: "0.4s" }}>
-              <StatBadge stat={stats[2]} />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {/* Le texte démarre après la photo (47 % de la largeur) + une gouttière :
-          la colonne suit la largeur de l'écran, pas un conteneur centré, sinon
-          les deux se chevauchent entre 1024 et 1600 px. */}
-      <div className="relative flex px-4 pb-14 pt-2 lg:min-h-[40rem] lg:items-center lg:py-24 lg:pl-[calc(47%+3rem)] lg:pr-6 xl:pl-[calc(47%+4rem)] xl:pr-10">
-        <div className="hy-rise w-full min-w-0 lg:max-w-[46rem]">{content}</div>
+      <div
+        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pb-12 pt-8 lg:gap-12 lg:py-20 ${
+          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_0.9fr]"
+        }`}
+      >
+        {hasPhoto ? photo : null}
+        <div className="hy-rise min-w-0">{content}</div>
+        {hasPhoto ? null : photo}
       </div>
       <DotsRow className="pb-10 text-[var(--site-primary)] lg:pb-12" />
     </section>
@@ -784,8 +770,9 @@ function Specialties({
   );
 }
 
-/** Projection positive : liste à puces à gauche, photo de séance fondue à droite. */
+/** Projection positive : liste à puces à gauche, photo de séance à droite (au-dessus du texte sur téléphone). */
 function Future({ section, ctx }: { section: Extract<Section, { type: "future" }>; ctx: SectionContext }) {
+  const hasPhoto = Boolean(section.imageUrl);
   return (
     <section className="relative scroll-mt-20 overflow-hidden">
       <div
@@ -797,40 +784,17 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
           background: "radial-gradient(circle, color-mix(in srgb, var(--site-primary) 18%, transparent), transparent 70%)",
         }}
       />
-      {section.imageUrl ? (
-        <>
-          <div className="relative lg:hidden">
-            <img
-              src={section.imageUrl}
-              alt=""
-              className="max-h-[44vh] w-full object-cover"
-              style={{
-                objectPosition: imageFocusPosition(section.imageFocus),
-                maskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
-                WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
-              }}
-            />
+      <div
+        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 lg:gap-12 lg:py-24 ${
+          hasPhoto ? "lg:grid-cols-[1.1fr_0.9fr]" : ""
+        }`}
+      >
+        {hasPhoto ? (
+          <div className="reveal lg:order-last">
+            <SectionPhoto url={section.imageUrl} focus={section.imageFocus} />
           </div>
-          <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[44%] overflow-hidden lg:block">
-            <img
-              src={section.imageUrl}
-              alt=""
-              className="h-full w-full object-cover"
-              style={{
-                objectPosition: imageFocusPosition(section.imageFocus),
-                maskImage:
-                  "linear-gradient(to left, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
-                WebkitMaskImage:
-                  "linear-gradient(to left, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
-                maskComposite: "intersect",
-                WebkitMaskComposite: "source-in",
-              }}
-            />
-          </div>
-        </>
-      ) : null}
-      <div className="relative mx-auto flex max-w-7xl px-4 py-12 lg:min-h-[42rem] lg:items-center lg:py-24">
-        <div className="reveal lg:w-[55%] lg:pr-8">
+        ) : null}
+        <div className={`reveal min-w-0 ${hasPhoto ? "" : "lg:max-w-3xl"}`}>
           {section.badge ? <Pill>{section.badge}</Pill> : null}
           <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]">
             <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
@@ -847,93 +811,16 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
   );
 }
 
+/**
+ * À propos : portrait à gauche, texte à droite. Sans photo, le texte passe à
+ * gauche et le cadre en dégradé à droite. La pastille s'accorde au genre du
+ * praticien (« Votre praticienne », « Votre praticien »), sauf libellé saisi.
+ */
 function About({ section, ctx }: { section: Extract<Section, { type: "about" }>; ctx: SectionContext }) {
-  // Avec photo : portrait plein hauteur fondu à gauche (comme le hero)
-  if (section.imageUrl) {
-    return (
-      <section id="a-propos" className="wave-bg relative scroll-mt-20 overflow-hidden">
-        <div
-          aria-hidden
-          className="glow h-96 w-96 opacity-50"
-          style={{
-            right: "-6rem",
-            top: "10%",
-            background: "radial-gradient(circle, color-mix(in srgb, var(--site-primary) 22%, transparent), transparent 70%)",
-          }}
-        />
-        <div className="relative lg:hidden">
-          <img
-            src={section.imageUrl}
-            alt=""
-            className="max-h-[44vh] w-full object-cover"
-            style={{
-              objectPosition: imageFocusPosition(section.imageFocus, "top"),
-              maskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
-              WebkitMaskImage: "linear-gradient(to bottom, black 96%, transparent 99%)",
-            }}
-          />
-        </div>
-        <div aria-hidden className="absolute inset-y-0 left-0 hidden w-[44%] overflow-hidden lg:block">
-          <img
-            src={section.imageUrl}
-            alt=""
-            className="h-full w-full object-cover"
-            style={{
-              objectPosition: imageFocusPosition(section.imageFocus),
-              maskImage:
-                "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
-              WebkitMaskImage:
-                "linear-gradient(to right, black 96%, transparent 99%), linear-gradient(to bottom, black 97%, transparent 99%), linear-gradient(to top, black 97%, transparent 99%)",
-              maskComposite: "intersect",
-              WebkitMaskComposite: "source-in",
-            }}
-          />
-        </div>
-        <div className="relative mx-auto flex max-w-7xl px-4 py-12 lg:min-h-[42rem] lg:items-center lg:justify-end lg:py-24">
-          <div className="reveal lg:w-[55%] lg:pl-8">
-            <Pill>Votre praticien·ne</Pill>
-            <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="text-[var(--site-primary)]" /></h2>
-            <div className="mt-7 space-y-4 text-xl opacity-85">
-              {section.paragraphs.map((p, i) => (
-                <div key={i} className="leading-relaxed">
-                  <RichBlocks text={p} />
-                </div>
-              ))}
-            </div>
-            {section.infoCards && section.infoCards.length > 0 ? (
-              <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {section.infoCards.map((card, i) => (
-                  <div
-                    key={i}
-                    style={{ transitionDelay: `${Math.min(i, 4) * 80}ms` }}
-                    className="reveal rounded-[var(--r-md)] bg-[var(--site-soft)]/60 p-6 text-center"
-                  >
-                    <span className="mx-auto flex h-11 w-11 items-center justify-center text-[var(--site-primary)]">
-                      <SectionIcon name={card.icon} size={30} />
-                    </span>
-                    <h3 className="mt-2.5 text-lg font-bold">
-                      <Rich text={card.title} strongClass="text-[var(--site-primary)]" />
-                    </h3>
-                    <div className="mt-1.5 text-[0.95rem] leading-relaxed opacity-80">
-                      <RichBlocks text={card.text} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <div className="mt-9 flex flex-wrap items-center gap-3">
-              <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
-              {ctx.phone ? <PhoneButton phone={ctx.phone} /> : null}
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  // Sans photo : mise en page d'origine avec panneau dégradé
+  const hasPhoto = Boolean(section.imageUrl);
+  const badge = section.badge?.trim() || practitionerBadge(ctx.gender);
   return (
-    <section id="a-propos" className="wave-bg relative scroll-mt-20 overflow-hidden py-20 lg:py-24">
+    <section id="a-propos" className="wave-bg relative scroll-mt-20 overflow-hidden py-12 lg:py-24">
       <div
         aria-hidden
         className="glow h-96 w-96 opacity-50"
@@ -943,10 +830,21 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
           background: "radial-gradient(circle, color-mix(in srgb, var(--site-primary) 22%, transparent), transparent 70%)",
         }}
       />
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="reveal">
-          <Pill>Votre praticien·ne</Pill>
-          <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="text-[var(--site-primary)]" /></h2>
+      <div
+        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 lg:gap-12 ${
+          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_0.9fr]"
+        }`}
+      >
+        {hasPhoto ? (
+          <div className="reveal">
+            <SectionPhoto url={section.imageUrl} focus={section.imageFocus} />
+          </div>
+        ) : null}
+        <div className="reveal min-w-0">
+          <Pill>{badge}</Pill>
+          <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]">
+            <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
+          </h2>
           <div className="mt-7 space-y-4 text-xl opacity-85">
             {section.paragraphs.map((p, i) => (
               <div key={i} className="leading-relaxed">
@@ -980,9 +878,11 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
             {ctx.phone ? <PhoneButton phone={ctx.phone} /> : null}
           </div>
         </div>
-        <div className="reveal" style={{ transitionDelay: "120ms" }}>
-          <ArchImage url={section.imageUrl} alt="" arch="top" className="mx-auto aspect-[4/5] w-full max-w-[28rem]" />
-        </div>
+        {hasPhoto ? null : (
+          <div className="reveal" style={{ transitionDelay: "120ms" }}>
+            <SectionPhoto />
+          </div>
+        )}
       </div>
     </section>
   );
@@ -1022,9 +922,8 @@ function Reviews({
           <div className="reveal rounded-[var(--r-lg)] bg-[var(--site-surface)] p-7 shadow-sm">
             <div className="flex items-center gap-3.5">
               {ctx.googlePhotoUrl ? (
-                <img
+                <FallbackImage
                   src={ctx.googlePhotoUrl}
-                  alt=""
                   referrerPolicy="no-referrer"
                   className="h-14 w-14 shrink-0 rounded-full object-cover shadow-sm"
                 />
@@ -1114,11 +1013,20 @@ function Process({ section, ctx }: { section: Extract<Section, { type: "process"
   );
 }
 
+/**
+ * Questions fréquentes. Photo facultative : sous le titre sur ordinateur,
+ * après les questions sur téléphone (un seul élément, placé par la grille).
+ */
 function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx: SectionContext }) {
+  const hasPhoto = Boolean(section.imageUrl);
   return (
     <section id="questions" className="scroll-mt-20 py-20 lg:py-24">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 lg:grid-cols-[0.75fr_1.25fr]">
-        <div className="reveal">
+      <div
+        className={`mx-auto grid max-w-7xl gap-10 px-4 ${
+          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr] lg:grid-rows-[auto_1fr]" : "lg:grid-cols-[0.75fr_1.25fr]"
+        }`}
+      >
+        <div className="reveal lg:col-start-1 lg:row-start-1">
           <Pill>Vos questions</Pill>
           <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="text-[var(--site-primary)]" /></h2>
           <p className="mt-4 opacity-75">
@@ -1128,7 +1036,7 @@ function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx
             <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
           </div>
         </div>
-        <div className="space-y-3">
+        <div className={`space-y-3 lg:col-start-2 lg:row-start-1 ${hasPhoto ? "lg:row-span-2" : ""}`}>
           {section.items.map((item, i) => (
             <details
               key={i}
@@ -1149,11 +1057,85 @@ function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx
             </details>
           ))}
         </div>
+        {hasPhoto ? (
+          <div className="reveal lg:col-start-1 lg:row-start-2">
+            <SectionPhoto url={section.imageUrl} focus={section.imageFocus} className="lg:mx-0" />
+          </div>
+        ) : null}
       </div>
     </section>
   );
 }
 
+/** Flèche « ouvrir ailleurs » (itinéraire, réseaux sociaux). */
+export function ArrowUpRight({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="shrink-0">
+      <path d="M7 17 17 7M8 7h9v9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * Fiche d'un cabinet : ville, adresse, itinéraire et boutons de rendez-vous à
+ * gauche, carte à droite (sous le texte sur téléphone). Sans adresse : les
+ * boutons seuls.
+ */
+function CabinetCard({ place, phone, ctx }: { place: SitePlace; phone?: string; ctx: SectionContext }) {
+  return (
+    <div
+      data-testid="fiche-cabinet"
+      className={`grid overflow-hidden rounded-[var(--r-xl)] bg-[var(--site-surface)] shadow-lg shadow-black/5 ring-1 ring-[var(--site-text)]/5 ${
+        place.mapQuery ? "lg:grid-cols-[1fr_1.15fr]" : ""
+      }`}
+    >
+      <div className="flex flex-col justify-center p-7 sm:p-10 lg:p-12">
+        <h3 className="text-[clamp(1.7rem,7.5vw,2.2rem)] font-semibold leading-[1.1] text-[var(--site-primary-dark)] sm:text-[2.6rem]">
+          {place.title}
+        </h3>
+        {place.name !== place.title ? <p className="mt-3 font-semibold">{place.name}</p> : null}
+        {place.address ? <p className="mt-1 text-lg opacity-80">{place.address}</p> : null}
+        {place.mapsUrl ? (
+          <a
+            href={place.mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex min-h-11 w-fit items-center gap-1.5 font-medium text-[var(--site-primary)] underline decoration-current/40 underline-offset-4 transition hover:decoration-current"
+          >
+            Itinéraire
+            <ArrowUpRight />
+          </a>
+        ) : null}
+        <div className="mt-7 flex flex-wrap items-center gap-3">
+          <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
+          {phone ? <PhoneButton phone={phone} /> : null}
+        </div>
+      </div>
+      {place.mapQuery ? (
+        <div className="px-3 pb-3 lg:py-3 lg:pl-0">
+          <iframe
+            title={`Carte d'accès : ${place.name}`}
+            src={`https://www.google.com/maps?q=${encodeURIComponent(place.mapQuery)}&z=14&hl=fr&output=embed`}
+            className="h-72 w-full rounded-[calc(var(--r-xl)-0.75rem)] border-0 bg-[var(--site-soft)] lg:h-full lg:min-h-[24rem]"
+            loading="lazy"
+            allowFullScreen
+            // Seule l'origine part vers Google : jamais l'adresse complète, qui peut porter un jeton d'aperçu
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Colonnes des cartes d'infos pratiques, selon leur nombre (jamais de ligne à moitié vide). */
+const INFO_CARD_COLUMNS = ["", "", "sm:grid-cols-2", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4"];
+
+/**
+ * Contact, en bas de page, sur fond clair : un onglet par cabinet (quand il y
+ * en a plusieurs), une fiche par cabinet avec sa carte, puis les informations
+ * communes (e-mail, horaires, infos pratiques). Le pied de page sombre suit.
+ */
 function Contact({
   section,
   ctx,
@@ -1161,148 +1143,80 @@ function Contact({
   section: Extract<Section, { type: "contact" }>;
   ctx: SectionContext;
 }) {
-  // Fiche Google reliée → carte et lien centrés sur la fiche ; sinon l'adresse
-  const address = ctx.googleAddress ?? section.address ?? null;
-  const placeName = ctx.googleBusinessName ?? ctx.site.name;
-  const mapQuery = address ? `${placeName}, ${address}` : null;
-  const mapsUrl = googleMapsUrl(ctx, address);
-  const cabinets = visibleCabinets(ctx.site.theme);
+  const places = sitePlaces({
+    siteName: ctx.site.name,
+    theme: ctx.site.theme,
+    googleName: ctx.googleBusinessName,
+    googleAddress: ctx.googleAddress,
+    googlePlaceId: ctx.googlePlaceId,
+    contactAddress: section.address,
+    city: ctx.city,
+  });
+  const cards = section.infoCards ?? [];
 
   return (
-    <section
-      id="contact"
-      className="fade-deep-top relative scroll-mt-20 py-20 text-[var(--site-on-deep)] lg:py-24"
-    >
-      <div aria-hidden className="wave-bg-light stage-light absolute inset-0" />
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="reveal">
-          {mapQuery ? (
-            <iframe
-              title="Carte d'accès au cabinet"
-              src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&hl=fr&output=embed`}
-              className="h-64 w-full rounded-[var(--r-lg)] border-0 bg-white/5 sm:h-72"
-              loading="lazy"
-              allowFullScreen
-              // Seule l'origine part vers Google : jamais l'adresse complète, qui peut porter un jeton d'aperçu
-              referrerPolicy="strict-origin-when-cross-origin"
+    <section id="contact" className="fade-soft-top relative scroll-mt-20 py-16 lg:py-24">
+      <div className="mx-auto max-w-7xl px-4">
+        <div className="reveal mx-auto max-w-3xl text-center">
+          <h2 className="text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]">
+            <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
+          </h2>
+          <p className="mt-4 text-lg opacity-80">Prendre rendez-vous en ligne ou par téléphone.</p>
+        </div>
+        <div className="reveal mt-9" style={{ transitionDelay: "120ms" }}>
+          {places.length > 1 ? (
+            <CabinetTabs
+              tabs={places.map((place) => ({
+                label: place.tab,
+                panel: <CabinetCard place={place} phone={section.phone} ctx={ctx} />,
+              }))}
             />
-          ) : null}
-          <DotsRow className="mt-9 justify-start! text-[var(--site-primary)]" />
-          <p className="mt-9 text-2xl font-semibold">
-            {(mapsUrl ? 1 : 0) + cabinets.length > 1 ? "Les cabinets" : "Le cabinet"}
-          </p>
-          {mapsUrl ? (
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 flex w-full max-w-md items-center gap-4 rounded-[var(--r-lg)] bg-[var(--site-surface)] p-4 pr-6 text-[var(--site-text)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              {ctx.googlePhotoUrl ? (
-                <img
-                  src={ctx.googlePhotoUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="h-16 w-16 shrink-0 rounded-[var(--r-md)] object-cover"
-                />
-              ) : (
-                <span
-                  aria-hidden
-                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[var(--r-md)] bg-[var(--site-soft)] text-[var(--site-primary-dark)]"
-                >
-                  <SectionIcon name="carte" />
-                </span>
-              )}
-              <span className="min-w-0">
-                <span className="block font-semibold text-[var(--site-primary-dark)]">{placeName}</span>
-                {address ? <span className="mt-0.5 block text-sm opacity-75">{address}</span> : null}
-                <span className="mt-1 block text-xs font-medium text-[var(--site-primary)]">
-                  Voir sur Google Maps ↗
-                </span>
-              </span>
-            </a>
-          ) : null}
-          {cabinets.map((cabinet, i) => (
-            <a
-              key={i}
-              href={cabinetMapsUrl(cabinet)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 flex w-full max-w-md items-center gap-4 rounded-[var(--r-lg)] bg-[var(--site-surface)] p-4 pr-6 text-[var(--site-text)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              {cabinet.photoUrl ? (
-                <img
-                  src={cabinet.photoUrl}
-                  alt=""
-                  className="h-16 w-16 shrink-0 rounded-[var(--r-md)] object-cover"
-                />
-              ) : (
-                <span
-                  aria-hidden
-                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[var(--r-md)] bg-[var(--site-soft)] text-[var(--site-primary-dark)]"
-                >
-                  <SectionIcon name="carte" />
-                </span>
-              )}
-              <span className="min-w-0">
-                <span className="block font-semibold text-[var(--site-primary-dark)]">{cabinet.name}</span>
-                <span className="mt-0.5 block text-sm opacity-75">{cabinetAddressLine(cabinet)}</span>
-                <span className="mt-1 block text-xs font-medium text-[var(--site-primary)]">
-                  Voir sur Google Maps ↗
-                </span>
-              </span>
-            </a>
-          ))}
+          ) : (
+            <CabinetCard place={places[0]!} phone={section.phone} ctx={ctx} />
+          )}
         </div>
-        <div className="reveal" style={{ transitionDelay: "120ms" }}>
-          <h2 className="text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="font-black" /></h2>
-          <p className="mt-4 text-lg opacity-85">Prendre rendez-vous en ligne ou par téléphone :</p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
-            {section.phone ? <PhoneButton phone={section.phone} onDark /> : null}
+        {section.email || section.hours?.length || section.note ? (
+          <div className="reveal mx-auto mt-8 max-w-3xl space-y-1.5 text-center text-[0.95rem] opacity-85">
+            {section.email ? (
+              <p>
+                <a href={`mailto:${section.email}`} className="underline">
+                  {section.email}
+                </a>
+              </p>
+            ) : null}
+            {section.hours?.map((h) => (
+              <p key={h.label}>
+                {h.label} : {h.value}
+              </p>
+            ))}
+            {section.note ? (
+              <p>
+                <Rich text={section.note} />
+              </p>
+            ) : null}
           </div>
-          {section.email || section.hours?.length || section.note ? (
-            <div className="mt-6 space-y-1.5 text-[0.95rem] opacity-80">
-              {section.email ? (
-                <p>
-                  <a href={`mailto:${section.email}`} className="underline">
-                    {section.email}
-                  </a>
+        ) : null}
+        {cards.length > 0 ? (
+          <div className={`mt-9 grid gap-4 ${INFO_CARD_COLUMNS[Math.min(cards.length, 4)]}`}>
+            {cards.map((card, i) => (
+              <div
+                key={i}
+                style={{ transitionDelay: `${Math.min(i, 4) * 80}ms` }}
+                className="reveal rounded-[var(--r-lg)] bg-[var(--site-surface)] p-7 text-center shadow-sm"
+              >
+                <span className="inline-flex text-[var(--site-primary-dark)]">
+                  <SectionIcon name={card.icon} size={34} />
+                </span>
+                <p className="mt-3 text-xl font-semibold">
+                  <Rich text={card.title} strongClass="text-[var(--site-primary)]" />
                 </p>
-              ) : null}
-              {section.hours?.map((h) => (
-                <p key={h.label}>
-                  {h.label} : {h.value}
+                <p className="mt-1.5 text-sm opacity-75">
+                  <Rich text={card.text} />
                 </p>
-              ))}
-              {section.note ? (
-                <p>
-                  <Rich text={section.note} />
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {section.infoCards?.length ? (
-            <div className="mt-9 grid gap-4 sm:grid-cols-2">
-              {section.infoCards.map((card, i) => (
-                <div
-                  key={i}
-                  className="rounded-[var(--r-lg)] bg-[var(--site-surface)] p-7 text-center text-[var(--site-text)] shadow-sm"
-                >
-                  <span className="inline-flex text-[var(--site-primary-dark)]">
-                    <SectionIcon name={card.icon} size={34} />
-                  </span>
-                  <p className="mt-3 text-xl font-semibold">
-                    <Rich text={card.title} strongClass="text-[var(--site-primary)]" />
-                  </p>
-                  <p className="mt-1.5 text-sm opacity-75">
-                    <Rich text={card.text} />
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   );

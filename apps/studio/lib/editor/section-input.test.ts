@@ -132,4 +132,35 @@ describe("mergeSectionInput", () => {
       expect(merged(contact, { ...contact, imageFocus: { x: 1, y: 2 } })).toEqual(contact);
     });
   });
+
+  describe("questions fréquentes : photo facultative", () => {
+    const faq: Section = { type: "faq", title: "Vos questions", items: [{ question: "Combien de séances ?", answer: "Cela dépend." }] };
+
+    it("s'enregistre avec son point, comme sur les autres sections à photo", () => {
+      const next = merged(faq, { ...faq, imageUrl: "https://stockage.exemple/cabinet.jpg", imageFocus: { x: 40, y: 30 } });
+      expect(next).toMatchObject({ imageUrl: "https://stockage.exemple/cabinet.jpg", imageFocus: { x: 40, y: 30 } });
+      expect((next as { items: unknown[] }).items).toHaveLength(1);
+    });
+
+    it("se retire sans laisser de trace, et refuse une adresse qui n'est pas une image du site", () => {
+      const withPhoto = merged(faq, { ...faq, imageUrl: "https://stockage.exemple/cabinet.jpg", imageFocus: { x: 40, y: 30 } });
+      const removed = merged(withPhoto, JSON.parse(JSON.stringify({ ...withPhoto, imageUrl: "", imageFocus: undefined })));
+      expect(removed).toEqual(faq);
+      expect(mergeSectionInput(faq, { ...faq, imageUrl: "javascript:alert(1)" }).ok).toBe(false);
+    });
+  });
+
+  describe("à propos : pastille au-dessus du titre", () => {
+    const about: Section = { type: "about", title: "Qui suis-je", paragraphs: ["Sophrologue à Albi."] };
+
+    it("garde le libellé saisi ; vidé, il laisse la place à l'accord automatique", () => {
+      const custom = merged(about, { ...about, badge: "Votre sophrologue" });
+      expect(custom).toMatchObject({ badge: "Votre sophrologue" });
+      expect((merged(custom, { ...custom, badge: "" }) as { badge?: string }).badge ?? "").toBe("");
+    });
+
+    it("refuse un libellé démesuré", () => {
+      expect(mergeSectionInput(about, { ...about, badge: "x".repeat(5000) }).ok).toBe(false);
+    });
+  });
 });

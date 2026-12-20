@@ -2,8 +2,9 @@ import type { ImageFocus } from "@theralys/shared";
 
 /**
  * Géométrie de l'outil de cadrage (`crop-modal.tsx`) : une photo déplacée et
- * zoomée derrière un cadre de forme imposée, puis un point à garder visible
- * posé dessus. Fonctions pures — le composant ne fait que les appeler.
+ * zoomée derrière un cadre de forme imposée ou, pour une photo déjà en place
+ * d'une autre forme, un point à garder visible posé dessus. Fonctions pures —
+ * le composant ne fait que les appeler.
  *
  * Trois repères : les pixels de la photo d'origine (« source »), les pixels
  * du cadre à l'écran, et les pourcentages de la photo produite (`ImageFocus`).
@@ -13,6 +14,22 @@ import type { ImageFocus } from "@theralys/shared";
 
 export type Size = { w: number; h: number };
 export type Point = { x: number; y: number };
+
+/**
+ * Forme du cadre des photos de section sur le site (portrait 4:5, cf.
+ * `SectionPhoto` dans apps/sites) : le cadre de l'outil a la même, ce qu'il
+ * montre est donc ce que le site affiche.
+ */
+export const SITE_PHOTO_ASPECT = 4 / 5;
+
+/**
+ * Une photo a-t-elle déjà la forme du cadre (à 3 % près) ? Si oui, le site la
+ * montre entière : aucun point d'intérêt à régler.
+ */
+export function fillsFrame(natural: Size, aspect = SITE_PHOTO_ASPECT): boolean {
+  if (natural.w <= 0 || natural.h <= 0) return true;
+  return Math.abs(natural.w / natural.h - aspect) / aspect <= 0.03;
+}
 
 /** Le zoom va du plein cadre (1) à trois fois plus près. */
 export const ZOOM_MAX = 3;

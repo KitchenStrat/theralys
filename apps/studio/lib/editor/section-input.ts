@@ -93,6 +93,7 @@ function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, know
       });
     case "about":
       return z.object({
+        badge: short,
         title: short,
         paragraphs: z.array(text).max(30),
         imageUrl: image,
@@ -121,6 +122,8 @@ function schemaFor(type: Section["type"], knownImages: ReadonlySet<string>, know
       return z.object({
         title: short,
         items: z.array(z.object({ question: short, answer: text })).max(40),
+        imageUrl: image,
+        imageFocus: focus,
       });
     case "contact":
       return z.object({
@@ -190,7 +193,7 @@ export function mergeSectionInput(current: Section, incoming: unknown): SectionM
   const next = { ...current, ...parsed.data } as Section;
   // Le point à garder visible appartient à une photo. L'éditeur envoie l'état complet de la section : une photo
   // envoyée sans point n'en a pas (photo remplacée, point retiré) ; sans photo, pas de point non plus.
-  if (current.type === "hero" || current.type === "about" || current.type === "future") {
+  if (current.type === "hero" || current.type === "about" || current.type === "future" || current.type === "faq") {
     const target = next as { imageUrl?: string; imageFocus?: ImageFocus };
     const point = normalizeImageFocus((parsed.data as { imageFocus?: unknown }).imageFocus);
     if (point) target.imageFocus = point;

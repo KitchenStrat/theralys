@@ -80,6 +80,8 @@ export default async function MotifPage({ params }: Props) {
           googleBusinessName: prospect?.googleBusinessName ?? null,
           googleAddress: prospect?.googleAddress ?? null,
           googlePhotoUrl: prospect?.googlePhotoUrl ?? null,
+          gender: prospect?.gender ?? null,
+          city: prospect?.city ?? null,
         }}
       />
     </main>

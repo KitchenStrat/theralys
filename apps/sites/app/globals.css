@@ -81,6 +81,15 @@
   );
 }
 
+/* Section teintée jusqu'au pied de page (contact) : fondu en haut seulement */
+.fade-soft-top {
+  background: linear-gradient(
+    to bottom,
+    var(--site-bg),
+    color-mix(in srgb, var(--site-soft) 55%, var(--site-bg)) 1.5rem
+  );
+}
+
 /* « Lumière de scène » en haut des bandes sombres */
 .stage-light {
   background-image: radial-gradient(

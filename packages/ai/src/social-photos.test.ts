@@ -46,7 +46,7 @@ function post(overrides: { template?: SocialTemplate; pillar?: SocialPillar; for
 
 /** Fournisseurs simulés : chaque appel est gardé, chaque photo porte son rang. */
 function providers(behaviour: { stock?: "ok" | "none" | "fail"; ai?: "ok" | "fail" | "bad-host" } = {}) {
-  const stockCalls: { query: string; width: number; height: number; seed?: string }[] = [];
+  const stockCalls: { query: string; width: number; height: number; seed?: string; pool?: number }[] = [];
   const aiCalls: ImageRequest[] = [];
   const stock: StockImageProvider = {
     mode: "pexels",
@@ -202,6 +202,32 @@ describe("fournir les photos d'après le réglage", () => {
     // La photo va sur la couverture, pas sur les pages
     expect(result[4]!.content.slides[1]!.imageUrl).toBeUndefined();
     expect(fake.stockCalls).toHaveLength(2);
+  });
+
+  it("la recherche écrite pour le sujet passe avant celle déduite du titre, pour la banque d'images comme pour l'IA, et ne ressort pas", async () => {
+    const legs: FinalizedPost = { ...post({ imageUrl: SITE_PHOTO, topic: "Jambes lourdes le soir : une routine courte" }), photoQuery: "woman legs raised against wall" };
+    const fromStock = providers();
+    const [stocked] = await sourceSocialPhotos([legs], options("stock"), fromStock);
+    expect(fromStock.stockCalls[0]!.query).toBe("woman legs raised against wall");
+    expect("photoQuery" in stocked!).toBe(false);
+    const fromAi = providers();
+    const [generated] = await sourceSocialPhotos([legs], options("ai"), fromAi);
+    expect(fromAi.aiCalls[0]!.subject).toContain("woman legs raised against wall");
+    expect("photoQuery" in generated!).toBe(false);
+  });
+
+  it("sans recherche écrite, le titre décide — pas le métier : des jambes pour « Jambes lourdes », jamais un massage du dos", async () => {
+    const fake = providers();
+    const legs = post({ imageUrl: SITE_PHOTO, topic: "Jambes lourdes le soir : une routine courte" });
+    legs.content.slides[0]!.title = "Jambes lourdes le soir";
+    await sourceSocialPhotos([legs], { ...options("stock"), practitioner: { firstName: "Loan", profession: "Ostéopathe" } }, fake);
+    expect(fake.stockCalls[0]!.query).toBe("woman resting legs raised relaxing home");
+  });
+
+  it("la photo est tirée parmi les tout premiers résultats de la banque d'images", async () => {
+    const fake = providers();
+    await sourceSocialPhotos([post({ imageUrl: SITE_PHOTO })], options("stock"), fake);
+    expect(fake.stockCalls[0]!.pool).toBe(4);
   });
 
   it("l'ordre des contenus est gardé, et deux préparations du même sujet ne demandent pas la même photo", async () => {

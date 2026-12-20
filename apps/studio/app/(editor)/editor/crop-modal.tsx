@@ -7,6 +7,7 @@ import { useDialogFocus } from "@theralys/ui";
 import { Button } from "@/components/ds";
 import {
   DEFAULT_FOCUS,
+  SITE_PHOTO_ASPECT,
   ZOOM_MAX,
   centeredOffset,
   clampOffset,
@@ -22,36 +23,30 @@ import {
 } from "@/lib/editor/crop";
 import { HINT, Note } from "./editor-ui";
 
-/** Ce que l'outil rend : la photo recadrée (quand il y avait un fichier à recadrer) et son point à garder visible. */
-export type CropResult = { blob?: Blob; focus: ImageFocus };
+/**
+ * Ce que l'outil rend : la photo recadrée (fichier qu'on vient de choisir), ou
+ * le point à garder visible d'une photo déjà en place.
+ */
+export type CropResult = { blob?: Blob; focus?: ImageFocus };
 
 /** Cadre de l'outil : 320 px de large (une photo entière tient dans 320 × 400). */
 const FRAME_W = 320;
 const FRAME_MAX_H = 400;
 
-/**
- * Les deux formes extrêmes que prend la photo sur le site : la colonne haute
- * d'un ordinateur (la hauteur suit le texte) et le bandeau large d'un
- * téléphone ou d'une tablette. Entre les deux, tout est moins rogné.
- */
-const PREVIEWS: readonly { id: string; label: string; box: Size }[] = [
-  { id: "ordinateur", label: "Ordinateur", box: { w: 78, h: 130 } },
-  { id: "telephone", label: "Téléphone", box: { w: 150, h: 100 } },
-];
+/** Aperçu du cadre du site (portrait 4:5), pour une photo d'un autre format. */
+const PREVIEW: Size = { w: 128, h: Math.round(128 / SITE_PHOTO_ASPECT) };
 
 /**
- * Cadrage d'une photo de section, en deux gestes :
+ * Cadrage d'une photo de section. Sur le site, toutes les photos de section
+ * tiennent dans le même cadre (portrait 4:5) :
  *
- * 1. **Cadrer** (photo qu'on vient de choisir) : la photo se déplace et se
- *    zoome derrière un cadre au format de référence ; ce qui est dans le cadre
- *    est enregistré (JPEG, à la résolution utile).
- * 2. **Poser le repère** sur ce qui doit rester visible — le visage, le plus
- *    souvent. Sur le site, la photo remplit un cadre dont la forme change avec
- *    l'écran : elle est donc rognée, et calée sur ce repère pour ne jamais le
- *    couper. Les deux aperçus montrent le résultat dans les cas extrêmes.
- *
- * Avec `source.kind === "url"` (photo déjà en place), seul le repère se règle :
- * la photo est montrée entière, rien n'est renvoyé au serveur d'images.
+ * - **photo qu'on vient de choisir** (`source.kind === "file"`) : elle se
+ *   déplace et se zoome derrière ce cadre ; ce que montre le cadre est
+ *   enregistré (JPEG, à la résolution utile) et s'affichera tel quel ;
+ * - **photo déjà en place, d'un autre format** (`source.kind === "url"`,
+ *   image collée par adresse ou photo d'illustration) : elle est montrée
+ *   entière, et un repère désigne ce qui doit rester dans le cadre. Rien n'est
+ *   renvoyé au serveur d'images ; l'aperçu montre le résultat.
  */
 export function CropModal({
   source,
@@ -71,11 +66,11 @@ export function CropModal({
   const [natural, setNatural] = useState<Size | null>(null);
   const [zoom, setZoom] = useState(1); // multiplicateur au-dessus du plein cadre
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
-  // Le repère, en pixels de la photo d'origine : il suit la photo quand on la déplace. `null` : pas encore posé.
+  // Le repère (photo déjà en place), en pixels de la photo d'origine. `null` : pas encore posé.
   const [focusPoint, setFocusPoint] = useState<Point | null>(null);
   const [exporting, setExporting] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
-  const gesture = useRef<{ kind: "photo" | "marker"; startX: number; startY: number; base: Point; moved: boolean } | null>(null);
+  const gesture = useRef<{ startX: number; startY: number; base: Point } | null>(null);
 
   // Fenêtre de dialogue : le focus y entre à l'ouverture, Tab y boucle, il revient au bouton
   // d'origine à la fermeture ; Échap annule, comme le bouton « Annuler ».
@@ -112,7 +107,7 @@ export function CropModal({
     };
   }, [file, givenUrl]);
 
-  // Le cadre : au format imposé pour un recadrage ; à la forme de la photo quand elle est montrée entière
+  // Le cadre : au format du site pour un recadrage ; à la forme de la photo quand elle est montrée entière
   const frame: Size = cropping
     ? { w: FRAME_W, h: Math.round(FRAME_W / source.aspect) }
     : natural
@@ -151,36 +146,24 @@ export function CropModal({
     setZoom(next);
   }
 
-  // Sur la photo : glisser la déplace (recadrage), un simple appui pose le repère. Photo entière : l'appui et le
-  // glissement posent tous deux le repère.
-  function onPhotoDown(event: React.PointerEvent) {
+  // Recadrage : glisser déplace la photo. Photo entière : appuyer ou glisser pose le repère.
+  function onDown(event: React.PointerEvent) {
     if (!natural) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { kind: cropping ? "photo" : "marker", startX: event.clientX, startY: event.clientY, base: offset, moved: false };
+    gesture.current = { startX: event.clientX, startY: event.clientY, base: offset };
     if (!cropping) placeMarker(inFrame(event));
-  }
-  function onMarkerDown(event: React.PointerEvent) {
-    if (!natural) return;
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { kind: "marker", startX: event.clientX, startY: event.clientY, base: offset, moved: true };
   }
   function onMove(event: React.PointerEvent) {
     const current = gesture.current;
     if (!current) return;
-    const dx = event.clientX - current.startX;
-    const dy = event.clientY - current.startY;
-    if (Math.abs(dx) + Math.abs(dy) > 4) current.moved = true;
-    if (current.kind === "marker") placeMarker(inFrame(event));
-    else if (current.moved) setOffset(clampOffset({ x: current.base.x + dx, y: current.base.y + dy }, frame, displayed));
-  }
-  function onUp(event: React.PointerEvent) {
-    const current = gesture.current;
-    gesture.current = null;
-    if (current?.kind === "photo" && !current.moved) placeMarker(inFrame(event));
+    if (!cropping) {
+      placeMarker(inFrame(event));
+      return;
+    }
+    setOffset(clampOffset({ x: current.base.x + event.clientX - current.startX, y: current.base.y + event.clientY - current.startY }, frame, displayed));
   }
 
-  // Au clavier : les flèches déplacent la photo (cadre) ou le repère (bouton du repère)
+  // Au clavier : les flèches déplacent la photo (recadrage) ou le repère (bouton du repère)
   function onPhotoKey(event: React.KeyboardEvent) {
     const step = event.shiftKey ? 40 : 10;
     const move = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[event.key];
@@ -223,7 +206,8 @@ export function CropModal({
       context.drawImage(img, zone.x, zone.y, zone.w, zone.h, 0, 0, out.w, out.h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
       if (!blob) throw new Error("export impossible");
-      onConfirm({ blob, focus });
+      // La photo produite a la forme du cadre du site : aucun point à retenir
+      onConfirm({ blob });
     } catch {
       setDecodeError(true);
     } finally {
@@ -231,8 +215,9 @@ export function CropModal({
     }
   }
 
-  const markerLeft = (focus.x / 100) * frame.w;
-  const markerTop = (focus.y / 100) * frame.h;
+  // Photo entière : ce que le cadre du site en montrera, calé sur le repère (le calcul du navigateur sur le site)
+  const placed = coverPlacement(PREVIEW, frame, focus);
+  const previewRatio = placed.width / frame.w;
 
   return (
     // Le cadre fait 320 px de large (mesure du recadrage) : sous 352 px d'écran, la fenêtre va de bord à bord
@@ -244,13 +229,15 @@ export function CropModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         data-testid="cadrage"
-        className="max-h-full w-full max-w-sm overflow-y-auto bg-white px-4 py-5 shadow-ds-pop focus:outline-none min-[352px]:rounded-ds-card sm:max-w-[41rem] sm:px-6"
+        className={`max-h-full w-full max-w-sm overflow-y-auto bg-white px-4 py-5 shadow-ds-pop focus:outline-none min-[352px]:rounded-ds-card sm:px-6 ${cropping ? "" : "sm:max-w-[35rem]"}`}
       >
         <h2 id={titleId} className="font-ds-display text-lg/7 font-bold text-ds-ink-900">
           {cropping ? "Cadrez votre photo" : "Ajustez le cadrage"}
         </h2>
         <p id={hintId} className={`mt-0.5 ${HINT}`}>
-          {cropping ? "Faites glisser la photo et réglez le zoom. Puis touchez ce qui doit toujours rester visible : votre visage, par exemple." : "Touchez ce qui doit toujours rester visible sur la photo : votre visage, par exemple."}
+          {cropping
+            ? "Faites glisser la photo et réglez le zoom. Ce que montre le cadre est exactement ce qui s'affichera sur votre site."
+            : "Cette photo n'a pas la forme du cadre de votre site : touchez ce qui doit y rester visible, votre visage par exemple."}
         </p>
         {decodeError ? (
           <Note tone="danger" role="alert" className="mt-3">
@@ -276,32 +263,31 @@ export function CropModal({
               data-testid="cadrage-cadre"
               className={`relative shrink-0 touch-none overflow-hidden bg-ds-ink-100 ring-1 ring-ds-ink-200 select-none ds-focus min-[352px]:rounded-ds-md ${cropping ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"}`}
               style={{ width: frame.w, height: frame.h }}
-              onPointerDown={onPhotoDown}
+              onPointerDown={onDown}
               onPointerMove={onMove}
-              onPointerUp={onUp}
+              onPointerUp={() => (gesture.current = null)}
               onPointerCancel={() => (gesture.current = null)}
               onKeyDown={onPhotoKey}
             >
               {natural && url ? (
                 <>
                   <img src={url} alt="" draggable={false} className="pointer-events-none absolute max-w-none select-none" style={{ width: displayed.w, height: displayed.h, left: offset.x, top: offset.y }} />
-                  {/* Le repère : 44 px de prise au doigt, un anneau lisible sur une photo claire comme sombre */}
-                  <button
-                    type="button"
-                    aria-label="Repère : ce qui reste toujours visible. Les flèches du clavier le déplacent."
-                    data-testid="cadrage-repere"
-                    data-focus={`${focus.x},${focus.y}`}
-                    className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center rounded-full ds-focus"
-                    style={{ left: markerLeft, top: markerTop }}
-                    onPointerDown={onMarkerDown}
-                    onPointerMove={onMove}
-                    onPointerUp={onUp}
-                    onKeyDown={onMarkerKey}
-                  >
-                    <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-white/15 shadow-[0_0_0_1.5px_rgb(8_24_40/0.65),0_2px_8px_rgb(0_0_0/0.35)]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_0_1.5px_rgb(8_24_40/0.65)]" />
-                    </span>
-                  </button>
+                  {cropping ? null : (
+                    // Le repère : 44 px de prise au doigt, un anneau lisible sur une photo claire comme sombre
+                    <button
+                      type="button"
+                      aria-label="Repère : ce qui reste visible dans le cadre du site. Les flèches du clavier le déplacent."
+                      data-testid="cadrage-repere"
+                      data-focus={`${focus.x},${focus.y}`}
+                      className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center rounded-full ds-focus"
+                      style={{ left: (focus.x / 100) * frame.w, top: (focus.y / 100) * frame.h }}
+                      onKeyDown={onMarkerKey}
+                    >
+                      <span aria-hidden className="pointer-events-none grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-white/15 shadow-[0_0_0_1.5px_rgb(8_24_40/0.65),0_2px_8px_rgb(0_0_0/0.35)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_0_1.5px_rgb(8_24_40/0.65)]" />
+                      </span>
+                    </button>
+                  )}
                 </>
               ) : null}
             </div>
@@ -323,38 +309,27 @@ export function CropModal({
             ) : null}
           </div>
 
-          {/* Ce que le site montrera : la photo remplit un cadre dont la forme dépend de l'écran */}
-          <div className="mt-5 min-w-0 sm:mt-0" data-testid="cadrage-apercus">
-            <h3 className="text-ds-meta font-semibold text-ds-ink-800">Sur votre site</h3>
-            <p className={`mt-1 ${HINT}`}>La photo s&apos;adapte à l&apos;écran : elle est rognée sur les côtés ou en hauteur. Ce que désigne le repère reste toujours visible.</p>
-            <ul className="mt-3 flex items-end gap-4">
-              {PREVIEWS.map((preview) => {
-                // La photo retenue (le cadre) remplit l'aperçu, calée sur le repère — le calcul du navigateur sur le site
-                const placed = coverPlacement(preview.box, frame, focus);
-                const ratio = placed.width / frame.w;
-                return (
-                  <li key={preview.id}>
-                    <div
-                      data-testid={`cadrage-apercu-${preview.id}`}
-                      className="relative overflow-hidden rounded-ds-sm bg-ds-ink-100 ring-1 ring-ds-ink-200"
-                      style={{ width: preview.box.w, height: preview.box.h }}
-                    >
-                      {natural && url ? (
-                        <img
-                          src={url}
-                          alt=""
-                          draggable={false}
-                          className="pointer-events-none absolute max-w-none select-none"
-                          style={{ width: displayed.w * ratio, height: displayed.h * ratio, left: placed.left + offset.x * ratio, top: placed.top + offset.y * ratio }}
-                        />
-                      ) : null}
-                    </div>
-                    <p className="mt-1.5 text-ds-meta text-ds-ink-600">{preview.label}</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {cropping ? null : (
+            <div className="mt-5 min-w-0 sm:mt-0" data-testid="cadrage-apercus">
+              <h3 className="text-ds-meta font-semibold text-ds-ink-800">Sur votre site</h3>
+              <p className={`mt-1 ${HINT}`}>La photo remplit le cadre, calée sur le repère.</p>
+              <div
+                data-testid="cadrage-apercu"
+                className="relative mt-3 overflow-hidden rounded-ds-sm bg-ds-ink-100 ring-1 ring-ds-ink-200"
+                style={{ width: PREVIEW.w, height: PREVIEW.h }}
+              >
+                {natural && url ? (
+                  <img
+                    src={url}
+                    alt=""
+                    draggable={false}
+                    className="pointer-events-none absolute max-w-none select-none"
+                    style={{ width: displayed.w * previewRatio, height: displayed.h * previewRatio, left: placed.left, top: placed.top }}
+                  />
+                ) : null}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex flex-wrap justify-end gap-2">

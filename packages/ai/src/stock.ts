@@ -29,6 +29,8 @@ export interface StockImageProvider {
     height: number;
     /** Graine de variation : deux pages au même sujet reçoivent des photos différentes. */
     seed?: string;
+    /** Tirer la photo parmi les `pool` premiers résultats (défaut : les 10) — plus petit = plus proche de la requête. */
+    pool?: number;
   }): Promise<StockImage | null>;
 }
 
@@ -41,6 +43,7 @@ export class PexelsStockProvider implements StockImageProvider {
     width: number;
     height: number;
     seed?: string;
+    pool?: number;
   }): Promise<StockImage | null> {
     const orientation = request.width >= request.height ? "landscape" : "portrait";
     // Registre des appels API : recherche gratuite, comptée pour l'activité
@@ -56,7 +59,8 @@ export class PexelsStockProvider implements StockImageProvider {
         photos?: { src?: { original?: string } }[];
       };
     });
-    const photos = (data.photos ?? []).filter((p) => p.src?.original);
+    // Les résultats arrivent du plus au moins pertinent : `pool` borne le tirage aux premiers
+    const photos = (data.photos ?? []).filter((p) => p.src?.original).slice(0, Math.max(1, request.pool ?? 10));
     if (photos.length === 0) return null;
     const pick = photos[hashCode(request.seed ?? request.query) % photos.length]!;
     // Recadrage exact par le CDN Pexels (paramètres imgix)
@@ -139,9 +143,22 @@ export async function findStockOrGenerate(
  * le modèle n'a pas fourni de `imageQuery` (repli, mock, anciens contenus).
  */
 const QUERY_MAP: [RegExp, string][] = [
+  // Ce que nomme le sujet (partie du corps, situation) : avant les règles générales « douleur », « tension »
+  [/\bjambes?\b|\bmollets?\b|\bvarices?\b|retention d'eau/, "woman resting legs raised relaxing home"],
+  [/\bgenoux?\b/, "knee care gentle stretching"],
+  [/\bepaules?\b/, "shoulder stretch relaxation"],
+  [/\bnuque\b|cervical|torticolis/, "neck stretch relief relaxation"],
+  [/migraine|mal de tete|maux de tete|cephal/, "headache relief calm rest"],
+  [/\bmachoire\b|bruxisme|dents serrees/, "face relaxation jaw calm"],
+  [/\bpoignets?\b|canal carpien|\bdoigts\b/, "hands gentle care wrist"],
+  [/\bventre\b|ballonnement/, "woman hands on belly calm"],
+  [/\becrans?\b|fatigue visuelle/, "eyes rest break from screen"],
   [/stress|surmenage|burn.?out|charge mentale|pression/, "stress relief calm nature meditation"],
   [/sommeil|insomnie|dormir|nuit/, "peaceful sleep rest cozy bedroom"],
-  [/dos|lombaire|cervical|articul|douleur|tension/, "back pain relief massage therapy"],
+  [/\bdos\b|lombaire|sciatique|articul|douleur|tension/, "back pain relief massage therapy"],
+  [/\bposture|teletravail|sedentaire|\bbureau\b/, "office posture stretching desk"],
+  [/\bmarche\b|randonnee|\bbalade/, "walking outdoors nature path"],
+  [/\bmatin\b|\breveil\b/, "morning routine stretching window light"],
   [/anxi[ée]t[ée]|angoisse|peur|phobie/, "calm breathing serenity misty lake"],
   [/[ée]motion|humeur/, "emotional wellbeing peaceful nature"],
   [/confiance|estime/, "confident person sunrise open landscape"],
@@ -166,10 +183,18 @@ const QUERY_MAP: [RegExp, string][] = [
   [/m[ée]nopause|hormon|cycle|f[ée]minin/, "mature woman wellbeing serene"],
 ];
 
+/**
+ * Le sujet décide : le métier n'est lu que si le sujet ne dit rien (un
+ * article sur les jambes lourdes écrit par une masseuse s'illustre par des
+ * jambes, pas par un massage du dos).
+ */
 export function stockQueryFor(subject: string, profession?: string): string {
-  const haystack = `${subject} ${profession ?? ""}`.toLowerCase();
-  for (const [pattern, query] of QUERY_MAP) {
-    if (pattern.test(haystack)) return query;
+  for (const text of [subject, profession ?? ""]) {
+    // Sans accents : les limites de mot (`\b`) ne coupent plus « démarche » en « dé » + « marche »
+    const haystack = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (const [pattern, query] of QUERY_MAP) {
+      if (pattern.test(haystack)) return query;
+    }
   }
   return "wellness serenity nature soft light";
 }

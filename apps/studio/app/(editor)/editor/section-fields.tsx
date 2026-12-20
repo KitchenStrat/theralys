@@ -53,6 +53,7 @@ import {
 import { Button } from "@/components/ds";
 import { moveItem } from "@/lib/editor/move-item";
 import { regenerateMotifPage } from "../../(app)/actions";
+import { SITE_PHOTO_ASPECT, fillsFrame } from "@/lib/editor/crop";
 import { CropModal } from "./crop-modal";
 import {
   ActionMessage,
@@ -351,6 +352,10 @@ export function SectionFields({
       const cards = section.infoCards ?? [];
       return (
         <SectionBox>
+          <Field label="Pastille au-dessus du titre" length={(section.badge ?? "").length} limit={SECTION_LIMITS.badge}>
+            <TextInput value={section.badge ?? ""} limit={SECTION_LIMITS.badge} placeholder="Votre praticienne / Votre praticien" onChange={(badge) => onChange({ badge })} />
+            <p className={`mt-1.5 ${HINT}`}>Laissez vide : « Votre praticienne » ou « Votre praticien », selon votre profil.</p>
+          </Field>
           <RichField
             label="Titre"
             limit={SECTION_LIMITS.title}
@@ -485,6 +490,12 @@ export function SectionFields({
             limit={SECTION_LIMITS.title}
             value={section.title}
             onChange={(title) => onChange({ title })}
+          />
+          <ImageField
+            label="Photo (facultative)"
+            value={section.imageUrl ?? ""}
+            focus={section.imageFocus}
+            onChange={(imageUrl, imageFocus) => onChange({ imageUrl, imageFocus })}
           />
           {section.items.map((item, i) => (
             <ListItem
@@ -1098,15 +1109,15 @@ function ImageField({
   value,
   focus,
   onChange,
-  aspect = 4 / 5,
+  aspect = SITE_PHOTO_ASPECT,
 }: {
   label: string;
   value: string;
-  /** Point de la photo à garder visible sur tous les écrans */
+  /** Point à garder visible, pour une photo qui n'a pas la forme du cadre du site */
   focus?: ImageFocus;
   /** La photo, et son point quand il vient d'être choisi (absent : aucun point) */
   onChange: (value: string, focus?: ImageFocus) => void;
-  /** Rapport largeur/hauteur du cadrage (défaut : portrait 4:5) */
+  /** Rapport largeur/hauteur du cadre (défaut : celui des photos de section du site, portrait 4:5) */
   aspect?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1114,8 +1125,10 @@ function ImageField({
   const [error, setError] = useState<string | null>(null);
   const [toCrop, setToCrop] = useState<File | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  // Une photo déjà à la forme du cadre s'affiche entière : rien à ajuster
+  const [whole, setWhole] = useState(true);
 
-  async function upload(file: File | Blob, name: string, type: string, chosenFocus: ImageFocus) {
+  async function upload(file: File | Blob, name: string, type: string) {
     setUploading(true);
     setError(null);
     try {
@@ -1127,7 +1140,7 @@ function ImageField({
         setError(data.error ?? "Téléversement impossible");
         return;
       }
-      onChange(data.url, chosenFocus);
+      onChange(data.url);
     } catch {
       setError("Téléversement impossible — réessayez.");
     } finally {
@@ -1139,12 +1152,14 @@ function ImageField({
   return (
     <Field label={label}>
       {value ? (
+        // Vignette à la forme du cadre du site : ce qu'elle montre est ce que le site affiche
         <img
           src={value}
           alt=""
           data-testid="photo-apercu"
-          className="mb-2.5 h-32 w-full rounded-ds-sm object-cover ring-1 ring-ds-ink-200"
-          style={{ objectPosition: imageFocusPosition(focus) }}
+          className="mb-2.5 w-28 rounded-ds-sm object-cover ring-1 ring-ds-ink-200"
+          style={{ aspectRatio: aspect, objectPosition: imageFocusPosition(focus) }}
+          onLoad={(event) => setWhole(fillsFrame({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight }, aspect))}
         />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -1158,7 +1173,7 @@ function ImageField({
         >
           {uploading ? "Envoi en cours…" : "Téléverser une photo"}
         </Button>
-        {value ? (
+        {value && !whole ? (
           <Button type="button" variant="secondary" size="sm" icon={<Crosshair size={16} aria-hidden />} onClick={() => setAdjusting(true)}>
             Ajuster le cadrage
           </Button>
@@ -1186,9 +1201,9 @@ function ImageField({
             setToCrop(null);
             if (inputRef.current) inputRef.current.value = "";
           }}
-          onConfirm={({ blob, focus: chosen }) => {
+          onConfirm={({ blob }) => {
             setToCrop(null);
-            if (blob) void upload(blob, "photo.jpg", "image/jpeg", chosen);
+            if (blob) void upload(blob, "photo.jpg", "image/jpeg");
           }}
         />
       ) : null}

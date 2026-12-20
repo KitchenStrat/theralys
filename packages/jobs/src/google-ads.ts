@@ -31,7 +31,7 @@
  *   retiré) : il est alors recalculé sur le site du moment.
  */
 
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import {
   DATAFORSEO_ADS_UNIT_COSTS,
   GOOGLE_ADS_ANALYSES_PER_MONTH,
@@ -97,12 +97,11 @@ export const GOOGLE_ADS_ANALYSIS_STALE_MINUTES = 15;
 /** Mots-clés envoyés à la prévision (limite de l'endpoint). */
 const FORECAST_KEYWORDS_MAX = 1000;
 const ERROR_MESSAGE_MAX = 300;
-const ADS_USAGE_KINDS = ["ads_keywords", "ads_plan"] as const;
 
 /** Messages destinés au praticien (colonne `error`, retours des services) ; le détail technique part dans les journaux. */
 export const ADS_ERROR_MESSAGES = {
   providerRefused: "Le fournisseur de données a refusé la requête : contactez Harmony.",
-  providerFunds: "Le fournisseur de données a refusé la requête (solde insuffisant) : contactez Harmony.",
+  providerFunds: "Le service de données est indisponible de notre côté : le compte Harmony chez le fournisseur doit être rechargé. Contactez Harmony.",
   providerBusy: "Le fournisseur de données est momentanément saturé : réessayez dans quelques minutes.",
   providerTimeout: "Le fournisseur de données n'a pas répondu, réessayez dans quelques minutes.",
   noSeed: "Aucune expression à analyser : renseignez le métier du praticien.",
@@ -122,7 +121,13 @@ export type AdsAnalysisOutcome =
       planError?: string;
     }
   | { status: "skipped"; reason: "no_access" | "quota" | "budget" | "no_provider" | "busy" }
-  | { status: "error"; analysisId: string | null; message: string };
+  | {
+      status: "error";
+      analysisId: string | null;
+      message: string;
+      /** L'analyse compte-t-elle dans le quota du mois ? Non tant qu'elle n'a rien rapporté (cf. `adsAnalysisCounts`). */
+      counted: boolean;
+    };
 
 export type AdsPlanOutcome =
   | { status: "done"; analysisId: string; remaining: number }
@@ -223,10 +228,19 @@ function looksLikePlanError(name: string, message: string): boolean {
 }
 
 /**
+ * Solde épuisé chez le fournisseur : statut de tâche 40200 / 40201, ou
+ * réponse HTTP 402 (« Payment Required ») — c'est elle qui arrive en
+ * pratique, avant même que la tâche ne soit lue.
+ */
+const PROVIDER_FUNDS = /\b4020[01]\b|insufficient funds|payment required| 402:/i;
+/** Refus net du fournisseur (HTTP 4xx ou statut de tâche 40xxx) : la requête n'a pas été exécutée, rien n'est facturé. */
+const PROVIDER_REJECTED = /^DataForSEO \S+ 4\d\d(\d\d)?:/;
+
+/**
  * Message en français destiné au praticien pour une erreur d'analyse ; le
  * détail technique (endpoint, statut fournisseur, erreur zod ou Anthropic
  * en anglais) n'est jamais montré, seulement journalisé par l'appelant.
- * Catégories : refus du fournisseur (solde insuffisant 40201 distingué),
+ * Catégories : refus du fournisseur (solde épuisé distingué : HTTP 402, 40200, 40201),
  * saturation (40202), délai ou réseau, aucune graine, plan IA, inconnu.
  * `stage` fixe la catégorie quand l'appelant connaît l'étape.
  */
@@ -236,7 +250,7 @@ export function adsErrorMessage(err: unknown, stage?: AdsErrorStage): string {
   if (message === ADS_ERROR_MESSAGES.noSeed) return message;
   if (stage === "plan" || (stage === undefined && looksLikePlanError(name, message))) return ADS_ERROR_MESSAGES.plan;
   const provider = err instanceof DataForSeoError || /^DataForSEO /.test(message);
-  if (provider && /\b40201\b|insufficient funds/i.test(message)) return ADS_ERROR_MESSAGES.providerFunds;
+  if (provider && PROVIDER_FUNDS.test(message)) return ADS_ERROR_MESSAGES.providerFunds;
   if (provider && /\b40202\b|rate limit/i.test(message)) return ADS_ERROR_MESSAGES.providerBusy;
   if (name === "AbortError" || /délai dépassé|timed? ?out|réseau|network|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|annulé| 5\d\d:/i.test(message)) {
     return ADS_ERROR_MESSAGES.providerTimeout;
@@ -468,10 +482,29 @@ export function forecastTargets(set: GoogleAdsKeywordSet): { keywords: string[];
   return { keywords: [...new Set(pool.map((k) => k.keyword))].slice(0, FORECAST_KEYWORDS_MAX), match: dominantMatch(pool) };
 }
 
-/** Coût à inscrire après un appel en échec : celui que le fournisseur connaît, 0 en mock, sinon l'estimation par prudence. */
+/**
+ * Coût à inscrire après un appel en échec : celui que le fournisseur connaît,
+ * 0 en mock ou quand il a refusé la requête sans l'exécuter (solde épuisé,
+ * identifiants, requête invalide), sinon l'estimation par prudence (délai,
+ * réseau : on ne sait pas si l'appel a été facturé).
+ */
 export function adsCostOnError(err: unknown, estimated: number, mode: AdsDataProvider["mode"]): number {
   if (err instanceof DataForSeoError) return err.costUsd;
+  if (err instanceof Error && PROVIDER_REJECTED.test(err.message)) return 0;
   return mode === "mock" ? 0 : estimated;
+}
+
+/**
+ * Une analyse compte-t-elle dans le quota mensuel du praticien ? Oui dès
+ * qu'elle est en cours, terminée, ou qu'elle a rapporté des mots-clés avant
+ * d'échouer. Non quand elle a échoué sans rien rapporter (fournisseur
+ * indisponible ou à court de solde, délai dépassé au premier appel) : le
+ * praticien n'a rien reçu, il ne perd pas une analyse. Le budget, lui, suit
+ * les dépenses réelles (`google_usage`).
+ */
+export function adsAnalysisCounts(analysis: { status: string; keywords: unknown }): boolean {
+  if (analysis.status === "running" || analysis.status === "done") return true;
+  return typeof analysis.keywords === "object" && analysis.keywords !== null;
 }
 
 /**
@@ -535,12 +568,36 @@ export function decideAdsStart(input: {
 
 // ─── Lectures ────────────────────────────────────────────────────────────────
 
+/**
+ * Compteurs du mois. Régénérations du plan : lignes `google_usage`. Analyses :
+ * celles du mois (mêmes bornes UTC que `usageMonthKey`) qui comptent dans le
+ * quota — la règle de `adsAnalysisCounts`, en SQL. Une analyse refusée par le
+ * fournisseur sans avoir rien rapporté n'est donc jamais décomptée, y compris
+ * celles déjà enregistrées.
+ */
 async function adsUsageCounts(db: DbExecutor, siteId: string, now: Date): Promise<{ kind: string; total: number }[]> {
-  return db
-    .select({ kind: googleUsage.kind, total: sql<number>`count(*)`.mapWith(Number) })
+  const month = usageMonthKey(now);
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  const regenerations = await db
+    .select({ total: sql<number>`count(*)`.mapWith(Number) })
     .from(googleUsage)
-    .where(and(eq(googleUsage.siteId, siteId), eq(googleUsage.month, usageMonthKey(now)), inArray(googleUsage.kind, [...ADS_USAGE_KINDS])))
-    .groupBy(googleUsage.kind);
+    .where(and(eq(googleUsage.siteId, siteId), eq(googleUsage.month, month), eq(googleUsage.kind, "ads_plan")));
+  const analyses = await db
+    .select({ total: sql<number>`count(*)`.mapWith(Number) })
+    .from(googleAdsAnalyses)
+    .where(
+      and(
+        eq(googleAdsAnalyses.siteId, siteId),
+        gte(googleAdsAnalyses.createdAt, start),
+        lt(googleAdsAnalyses.createdAt, end),
+        sql`(${googleAdsAnalyses.status} in ('running', 'done') or jsonb_typeof(${googleAdsAnalyses.keywords}) = 'object')`,
+      ),
+    );
+  return [
+    { kind: "ads_keywords", total: analyses[0]?.total ?? 0 },
+    { kind: "ads_plan", total: regenerations[0]?.total ?? 0 },
+  ];
 }
 
 /** Analyses (`ads_keywords`) et régénérations du plan (`ads_plan`) du mois, et restes. */
@@ -658,7 +715,7 @@ async function runGoogleAdsAnalysisAttributed(
     ctx = await loadGoogleAdsContext(db, siteId, env, { loadReference: opts.loadReference });
   } catch (err) {
     console.error(`[google-ads] contexte du site ${siteId} indisponible :`, err);
-    return { status: "error", analysisId: null, message: adsErrorMessage(err) };
+    return { status: "error", analysisId: null, message: adsErrorMessage(err), counted: false };
   }
   const { site } = ctx;
   if (!hasGoogleAdsAccess(site)) return { status: "skipped", reason: "no_access" };
@@ -666,7 +723,7 @@ async function runGoogleAdsAnalysisAttributed(
   if (!adsProviderAllowed(provider.mode, site.type)) return { status: "skipped", reason: "no_provider" };
   const seed = buildAdsSeeds({ profession: ctx.profession, city: ctx.city, specialties: ctx.specialties });
   if (seed.keywords.length === 0) {
-    return { status: "error", analysisId: null, message: ADS_ERROR_MESSAGES.noSeed };
+    return { status: "error", analysisId: null, message: ADS_ERROR_MESSAGES.noSeed, counted: false };
   }
   const instructions = cleanAdsInstructions(opts.instructions);
   const planner = createGoogleAdsPlanner(env);
@@ -718,7 +775,7 @@ async function runGoogleAdsAnalysisAttributed(
   if (started.kind === "busy") return { status: "skipped", reason: "busy" };
   if (started.kind === "quota") return { status: "skipped", reason: "quota" };
   if (started.kind === "budget") return { status: "skipped", reason: "budget" };
-  if (started.kind !== "started") return { status: "error", analysisId: null, message: "Lancement impossible" };
+  if (started.kind !== "started") return { status: "error", analysisId: null, message: "Lancement impossible", counted: false };
   const { analysisId, usageId } = started;
 
   let spentUsd = 0;
@@ -819,7 +876,8 @@ async function runGoogleAdsAnalysisAttributed(
     } catch (dbErr) {
       console.error(`[google-ads] analyse ${analysisId} : état d'erreur non enregistré :`, errorMessage(dbErr));
     }
-    return { status: "error", analysisId, message };
+    // Rien rapporté (échec dès le premier appel) : l'analyse n'entre pas dans le quota du mois
+    return { status: "error", analysisId, message, counted: adsAnalysisCounts({ status: "error", keywords: keywordSet }) };
   }
 }
 

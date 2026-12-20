@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centeredOffset, clampOffset, coverScale, fitSize, focusInFrame, frameToSource, outputSize, sourceRect, zoomedOffset } from "./crop";
+import { SITE_PHOTO_ASPECT, centeredOffset, clampOffset, coverScale, fillsFrame, fitSize, focusInFrame, frameToSource, outputSize, sourceRect, zoomedOffset } from "./crop";
 
 // Le cadre de l'outil : un portrait 4:5 de 320 px de large
 const frame = { w: 320, h: 400 };
@@ -81,5 +81,20 @@ describe("cadrage d'une photo", () => {
     expect(fitSize({ w: 3000, h: 2000 }, { w: 320, h: 400 })).toEqual({ w: 320, h: 213 });
     expect(fitSize({ w: 1000, h: 3000 }, { w: 320, h: 400 })).toEqual({ w: 133, h: 400 });
     expect(fitSize({ w: 0, h: 0 }, { w: 320, h: 400 })).toEqual({ w: 320, h: 400 });
+  });
+});
+
+describe("forme du cadre du site", () => {
+  it("le cadre de l'outil a la forme du cadre du site", () => {
+    expect(frame.w / frame.h).toBe(SITE_PHOTO_ASPECT);
+  });
+
+  it("une photo déjà au format du cadre n'a pas de point à régler", () => {
+    expect(fillsFrame({ w: 1600, h: 2000 })).toBe(true);
+    // Photos d'illustration demandées en 960 × 1152 (5:6) : rognées de 4 % sur les côtés
+    expect(fillsFrame({ w: 960, h: 1152 })).toBe(false);
+    expect(fillsFrame(landscape)).toBe(false);
+    expect(fillsFrame(tall)).toBe(false);
+    expect(fillsFrame({ w: 0, h: 0 })).toBe(true);
   });
 });

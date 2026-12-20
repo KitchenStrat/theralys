@@ -30,6 +30,7 @@ const REGEN_BUSY = "Une régénération est déjà en cours — patientez un ins
 const NO_ANALYSIS = "Lancez d'abord une analyse depuis l'onglet Diagnostic.";
 const ANALYSIS_FAILED = "L'analyse a échoué — réessayez dans un instant.";
 const ANALYSIS_COUNTED = "Cette analyse est décomptée de votre quota mensuel.";
+const ANALYSIS_NOT_COUNTED = "Cette analyse n'est pas décomptée de votre quota mensuel.";
 const PLAN_MISSING = "Le plan d'action n'a pas pu être généré : ouvrez l'onglet Plan d'action pour le générer.";
 const OWN_SITE_TRACKING =
   "Vos outils s'appuient désormais sur votre propre site : ce réglage n'agit que sur votre site Harmony. Suivez le pas-à-pas de cet onglet pour installer la balise sur votre site.";
@@ -76,7 +77,9 @@ export async function launchAdsAnalysis(): Promise<{ error?: string; message?: s
       console.error("[google-ads] analyse en erreur", { siteId: site.id, analysisId: outcome.analysisId, message: outcome.message });
       // Refus avant lancement (message utilisateur du service) : rien n'est décompté
       if (outcome.analysisId === null) return { error: sentence(outcome.message, ANALYSIS_FAILED) };
-      // Échec après lancement : l'analyse compte dans le quota, le solde est renvoyé
+      // Échec sans rien rapporter (fournisseur indisponible ou à court de solde) : le praticien ne perd pas une analyse
+      if (!outcome.counted) return { error: `${sentence(outcome.message, ANALYSIS_FAILED)} ${ANALYSIS_NOT_COUNTED}` };
+      // Échec après les premiers résultats : l'analyse compte dans le quota, le solde est renvoyé
       let remaining: number | undefined;
       try {
         remaining = (await getGoogleAdsUsage(getDb(), site.id, now)).analysesRemaining;

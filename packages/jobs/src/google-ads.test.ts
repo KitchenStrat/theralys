@@ -32,6 +32,7 @@ import {
   ADS_ERROR_MESSAGES,
   GOOGLE_ADS_ANALYSIS_STALE_MINUTES,
   adsAnalysisCompletion,
+  adsAnalysisCounts,
   adsCostOnError,
   adsErrorMessage,
   adsProviderAllowed,
@@ -227,6 +228,12 @@ describe("coûts, instructions et quotas", () => {
     expect(adsCostOnError(new Error("réseau"), 0.09, "dataforseo")).toBe(0.09);
     expect(adsCostOnError(new Error("réseau"), 0.09, "mock")).toBe(0);
     expect(adsCostOnError("boom", 0, "dataforseo")).toBe(0);
+    // Refus net du fournisseur (solde épuisé, identifiants, requête invalide) : la requête n'a pas été exécutée, rien n'est facturé
+    expect(adsCostOnError(new Error("DataForSEO /keywords_data/google_ads/keywords_for_keywords/live 402: { \"status_code\": 20000 }"), 0.09, "dataforseo")).toBe(0);
+    expect(adsCostOnError(new Error("DataForSEO /x/live 40201: Insufficient Funds."), 0.09, "dataforseo")).toBe(0);
+    expect(adsCostOnError(new Error("DataForSEO /x/live 401: Unauthorized."), 0.09, "dataforseo")).toBe(0);
+    // Erreur serveur ou délai : on ne sait pas si l'appel a été facturé, l'estimation reste
+    expect(adsCostOnError(new Error("DataForSEO /x/live 503: Service unavailable"), 0.09, "dataforseo")).toBe(0.09);
   });
 
   it("cleanAdsInstructions : nettoyage, plafond, undefined si vide", () => {
@@ -282,6 +289,12 @@ describe("messages destinés au praticien", () => {
   it("adsErrorMessage : refus du fournisseur (solde insuffisant distingué), saturation, délai ou réseau, aucune graine, plan IA, inconnu", () => {
     expect(adsErrorMessage(new DataForSeoError("DataForSEO /keywords_data/google_ads/keywords_for_keywords/live 40201: Insufficient Funds.", 0))).toBe(ADS_ERROR_MESSAGES.providerFunds);
     expect(adsErrorMessage(new Error("DataForSEO /keywords_data/google_ads/keywords_for_keywords/live 40201: Insufficient Funds."))).toBe(ADS_ERROR_MESSAGES.providerFunds);
+    // Le cas réel : le fournisseur répond HTTP 402, le détail de la tâche (40200) est coupé avant d'être lu
+    expect(
+      adsErrorMessage(new Error('DataForSEO /keywords_data/google_ads/keywords_for_keywords/live 402: { "version": "0.1.20261210", "status_code": 20000, "status_message": "Ok.", "cost": 0, "tasks_error": 1, "tasks": [ { "id": "1220'), "provider"),
+    ).toBe(ADS_ERROR_MESSAGES.providerFunds);
+    expect(adsErrorMessage(new Error("DataForSEO /x/live 40200: Payment Required."))).toBe(ADS_ERROR_MESSAGES.providerFunds);
+    expect(ADS_ERROR_MESSAGES.providerFunds).toMatch(/rechargé/);
     expect(adsErrorMessage(new DataForSeoError("DataForSEO /x/live 40501: Invalid Field: 'keywords'.", 0.09))).toBe(ADS_ERROR_MESSAGES.providerRefused);
     expect(adsErrorMessage(new Error("DataForSEO /x/live 401: Unauthorized."))).toBe(ADS_ERROR_MESSAGES.providerRefused);
     expect(adsErrorMessage(new Error("DataForSEO /x/live 40202: Rate limit exceeded."))).toBe(ADS_ERROR_MESSAGES.providerBusy);
@@ -307,6 +320,19 @@ describe("messages destinés au praticien", () => {
     expect(adsAnalysisCompletion(plan)).toEqual({ status: "done", plan, error: null });
     expect(adsAnalysisCompletion(null, new Error("Réponse tronquée (max_tokens atteint) : JSON incomplet"))).toEqual({ status: "done", plan: null, error: ADS_ERROR_MESSAGES.plan });
     expect(adsAnalysisCompletion(null, new TypeError("x"))).toEqual({ status: "done", plan: null, error: ADS_ERROR_MESSAGES.plan });
+  });
+});
+
+describe("quota mensuel : une analyse qui n'a rien rapporté n'est pas décomptée", () => {
+  it("compte une analyse en cours, terminée, ou en erreur après avoir rapporté des mots-clés", () => {
+    expect(adsAnalysisCounts({ status: "running", keywords: null })).toBe(true);
+    expect(adsAnalysisCounts({ status: "done", keywords: { keywords: [] } })).toBe(true);
+    expect(adsAnalysisCounts({ status: "error", keywords: { keywords: [] } })).toBe(true);
+  });
+
+  it("ne compte pas une analyse refusée par le fournisseur avant tout résultat", () => {
+    expect(adsAnalysisCounts({ status: "error", keywords: null })).toBe(false);
+    expect(adsAnalysisCounts({ status: "error", keywords: undefined })).toBe(false);
   });
 });
 

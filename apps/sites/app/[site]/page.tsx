@@ -100,6 +100,8 @@ export default async function HomePage({ params }: Props) {
           googleBusinessName: prospect?.googleBusinessName ?? null,
           googleAddress: prospect?.googleAddress ?? null,
           googlePhotoUrl: prospect?.googlePhotoUrl ?? null,
+          gender: prospect?.gender ?? null,
+          city: prospect?.city ?? null,
           allowedMotifSlugs: motifPages.map((p) => p.slug),
         }}
       />

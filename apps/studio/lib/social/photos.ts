@@ -19,7 +19,7 @@ type Brand = SocialSiteBrief["practitioner"];
  * visuels gardent les photos du site, comme avant.
  */
 export async function withSourcedPhotos(site: Pick<Site, "id" | "theme">, settings: SocialSettingsView, practitioner: Brand, posts: readonly FinalizedPost[], nonce: string): Promise<FinalizedPost[]> {
-  if (!settings.photoSourceAvailable) return posts.map(({ photoWanted: _wanted, ...post }) => post);
+  if (!settings.photoSourceAvailable) return posts.map(({ photoWanted: _wanted, photoQuery: _query, ...post }) => post);
   // Registre des appels API : recherches et images rattachées aux réseaux sociaux de ce site
   const usage = { feature: "social", siteId: site.id } as const;
   return sourceSocialPhotos(
@@ -38,7 +38,7 @@ export async function withSourcedPhotos(site: Pick<Site, "id" | "theme">, settin
 export function keepUploadedPhoto(previous: SocialPostContent, regenerated: FinalizedPost, practitioner: Brand): { post: FinalizedPost; kept: boolean } {
   const own = uploadedCoverPhoto(previous);
   if (!own) return { post: regenerated, kept: false };
-  const { photoWanted: _wanted, ...post } = regenerated;
+  const { photoWanted: _wanted, photoQuery: _query, ...post } = regenerated;
   return { post: applyCoverPhoto(post, own, practitioner), kept: true };
 }
 
