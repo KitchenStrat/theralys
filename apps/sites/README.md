@@ -23,8 +23,9 @@ sections stockées en base.
   authentifié). Icônes des encarts : `SECTION_ICON_SVG` partagé. Les photos
   de section (accueil, projection, à propos, questions fréquentes) passent
   toutes par `SectionPhoto` : un cadre portrait 4:5 dont la taille ne dépend
-  que de l'écran — jamais de la hauteur du texte ; sans photo, le même cadre
-  en dégradé. La section Contact, sur fond clair, montre une fiche par
+  que de l'écran — la moitié de la page sur ordinateur (jusqu'à 600 × 750 px),
+  jamais la hauteur du texte —, aux bords fondus dans le fond (`.photo-fade`) ;
+  sans photo, le même cadre en dégradé. La section Contact, sur fond clair, montre une fiche par
   cabinet (`lib/cabinets.ts` → `sitePlaces` : fiche Google ou adresse du
   contact, puis cabinets supplémentaires), avec des onglets quand il y en a
   plusieurs (`cabinet-tabs.tsx`). `fallback-image.tsx` remplace toute image

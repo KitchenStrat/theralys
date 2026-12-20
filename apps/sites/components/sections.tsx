@@ -230,17 +230,21 @@ function DotsRow({ className = "" }: { className?: string }) {
 
 /**
  * Largeur du cadre photo, la même dans toutes les sections : elle ne dépend
- * que de l'écran (téléphone, tablette, ordinateur), jamais du texte voisin.
+ * que de l'écran, jamais du texte voisin. Sur ordinateur, la photo prend la
+ * moitié de la page (jusqu'à 600 × 750 px) ; sur téléphone, l'essentiel de la
+ * largeur de l'écran.
  */
-const PHOTO_FRAME = "relative mx-auto aspect-[4/5] w-full max-w-[17rem] sm:max-w-[22rem] lg:max-w-[26rem] xl:max-w-[28rem]";
+const PHOTO_FRAME = "relative mx-auto aspect-[4/5] w-full max-w-[20rem] sm:max-w-[26rem] lg:max-w-[38rem]";
 
 /**
  * Photo de section : un seul cadre partout (accueil, projection, à propos,
  * questions fréquentes) — portrait 4:5, le format de l'outil de cadrage du
  * studio : ce que le praticien a cadré est exactement ce que le site montre.
  * La section prend la hauteur de son texte ; la photo, elle, garde sa taille.
- * Une photo d'un autre format remplit le cadre, calée sur son point d'intérêt
- * (`imageFocus`). Sans photo : le même cadre, en dégradé.
+ * Ses quatre bords se fondent dans le fond de la page (`.photo-fade`) : pas
+ * de cadre, pas d'ombre. Une photo d'un autre format remplit le cadre, calée
+ * sur son point d'intérêt (`imageFocus`). Sans photo : le même cadre, en
+ * dégradé.
  *
  * `children` : éléments posés sur le cadre (badges chiffrés de l'accueil).
  */
@@ -267,7 +271,7 @@ function SectionPhoto({
   );
   return (
     <div data-hy-photo className={`${PHOTO_FRAME} ${className}`}>
-      <div className="h-full w-full overflow-hidden rounded-[var(--r-xl)] shadow-xl shadow-black/10">
+      <div className="photo-fade h-full w-full overflow-hidden">
         {url ? (
           <FallbackImage
             src={url}
@@ -595,17 +599,17 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
   const photo = (
     <SectionPhoto url={section.imageUrl} focus={section.imageFocus} animated>
       {stats[0] ? (
-        <div className={`${badge} -left-3 top-6 sm:-left-6`}>
+        <div className={`${badge} left-2 top-8 sm:left-6 sm:top-10`}>
           <StatBadge stat={stats[0]} />
         </div>
       ) : null}
       {stats[1] ? (
-        <div className={`${badge} -right-3 bottom-24 sm:-right-6`} style={{ animationDelay: "0.25s" }}>
+        <div className={`${badge} right-2 bottom-28 sm:right-6`} style={{ animationDelay: "0.25s" }}>
           <StatBadge stat={stats[1]} />
         </div>
       ) : null}
       {stats[2] ? (
-        <div className={`${badge} -left-3 bottom-6 hidden sm:block sm:-left-6`} style={{ animationDelay: "0.4s" }}>
+        <div className={`${badge} left-2 bottom-8 hidden sm:block sm:left-6 sm:bottom-10`} style={{ animationDelay: "0.4s" }}>
           <StatBadge stat={stats[2]} />
         </div>
       ) : null}
@@ -624,9 +628,7 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
         }}
       />
       <div
-        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pb-12 pt-8 lg:gap-12 lg:py-20 ${
-          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_0.9fr]"
-        }`}
+        className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-6 lg:grid-cols-2 lg:gap-12 lg:py-16"
       >
         {hasPhoto ? photo : null}
         <div className="hy-rise min-w-0">{content}</div>
@@ -785,9 +787,7 @@ function Future({ section, ctx }: { section: Extract<Section, { type: "future" }
         }}
       />
       <div
-        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 lg:gap-12 lg:py-24 ${
-          hasPhoto ? "lg:grid-cols-[1.1fr_0.9fr]" : ""
-        }`}
+        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-12 lg:gap-12 lg:py-20 ${hasPhoto ? "lg:grid-cols-2" : ""}`}
       >
         {hasPhoto ? (
           <div className="reveal lg:order-last">
@@ -831,9 +831,7 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
         }}
       />
       <div
-        className={`relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 lg:gap-12 ${
-          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_0.9fr]"
-        }`}
+        className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 lg:grid-cols-2 lg:gap-12"
       >
         {hasPhoto ? (
           <div className="reveal">
@@ -1023,7 +1021,7 @@ function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx
     <section id="questions" className="scroll-mt-20 py-20 lg:py-24">
       <div
         className={`mx-auto grid max-w-7xl gap-10 px-4 ${
-          hasPhoto ? "lg:grid-cols-[0.9fr_1.1fr] lg:grid-rows-[auto_1fr]" : "lg:grid-cols-[0.75fr_1.25fr]"
+          hasPhoto ? "lg:grid-cols-2 lg:gap-x-12 lg:grid-rows-[auto_1fr]" : "lg:grid-cols-[0.75fr_1.25fr]"
         }`}
       >
         <div className="reveal lg:col-start-1 lg:row-start-1">

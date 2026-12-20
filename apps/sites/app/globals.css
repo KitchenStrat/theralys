@@ -81,6 +81,16 @@
   );
 }
 
+/* Photo de section : ses quatre bords se fondent dans le fond de la page */
+.photo-fade {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent);
+  mask-composite: intersect;
+}
+
 /* Section teintée jusqu'au pied de page (contact) : fondu en haut seulement */
 .fade-soft-top {
   background: linear-gradient(
