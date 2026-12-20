@@ -342,6 +342,15 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
 
   const count = everything ? total : selected.size;
   const [scheduling, setScheduling] = useState<CrmStage | null>(null);
+  // Une ligne passée dans une case qui demande une date. La fenêtre vit hors de la carte du tableau : une carte
+  // survolée se soulève (transform), ce qui ferait d'elle le bloc conteneur d'une fenêtre placée à l'intérieur
+  const [rowScheduling, setRowScheduling] = useState<{ id: string; name: string; stage: CrmStage } | null>(null);
+  const moveRow = (id: string, stage: CrmStage, scheduledAt?: string) =>
+    startWork(async () => {
+      const result = await setStage({ id, stage, scheduledAt });
+      setMessage(result.ok ? null : result.error);
+      router.refresh();
+    });
   const run = (action: string, value = "", confirmText?: string, scheduledAt?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     startWork(async () => {
@@ -494,6 +503,16 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
           setScheduling(null);
         }}
       />
+      <ScheduleModal
+        stage={rowScheduling?.stage ?? null}
+        subject={rowScheduling?.name ?? ""}
+        busy={working}
+        onCancel={() => setRowScheduling(null)}
+        onConfirm={(scheduledAt) => {
+          if (rowScheduling) moveRow(rowScheduling.id, rowScheduling.stage, scheduledAt);
+          setRowScheduling(null);
+        }}
+      />
 
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[56rem] text-sm">
@@ -530,7 +549,7 @@ function ContactTable({ admin, reps, list, filters, now, total, exportHref, onNa
                 </td>
               </tr>
             ) : (
-              list.rows.map((row, index) => <ContactRow key={row.id} index={index} row={row} now={now} owner={admin ? { name: row.ownerId ? (repNames.get(row.ownerId) ?? null) : null } : null} checked={everything || selected.has(row.id)} onCheck={(checked) => {
+              list.rows.map((row, index) => <ContactRow key={row.id} index={index} row={row} now={now} onMove={(stage) => { if (stageNeedsSchedule(stage)) setRowScheduling({ id: row.id, name: displayName(row), stage }); else moveRow(row.id, stage); }} owner={admin ? { name: row.ownerId ? (repNames.get(row.ownerId) ?? null) : null } : null} checked={everything || selected.has(row.id)} onCheck={(checked) => {
                 setEverything(false);
                 setSelected((current) => {
                   const next = new Set(current);
@@ -571,19 +590,11 @@ function PageLink({ href, disabled, children }: { href: string; disabled: boolea
 }
 
 /** `owner` : colonne « Commercial » de l'admin (nom, ou null si la fiche n'est attribuée à personne) ; absente pour un commercial. */
-function ContactRow({ row, index, now, owner, checked, onCheck }: { row: ContactListRow; index: number; now: Date; owner: { name: string | null } | null; checked: boolean; onCheck: (checked: boolean) => void }) {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+function ContactRow({ row, index, now, owner, checked, onCheck, onMove }: { row: ContactListRow; index: number; now: Date; owner: { name: string | null } | null; checked: boolean; onCheck: (checked: boolean) => void; onMove: (stage: CrmStage) => void }) {
   const name = displayName(row);
   const due = row.nextActionAt ? dueLabel(new Date(row.nextActionAt), now) : null;
   const place = [row.profession, [row.postalCode, row.city].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   const stage = stageOf(row.stage);
-  const [scheduling, setScheduling] = useState<CrmStage | null>(null);
-  const moveTo = (next: CrmStage, scheduledAt?: string) =>
-    startTransition(async () => {
-      await setStage({ id: row.id, stage: next, scheduledAt });
-      router.refresh();
-    });
   return (
     <tr style={{ "--row": Math.min(index, 14) } as CSSProperties} className={clsx("crm-row border-b border-cream-200 align-top transition-colors last:border-0", checked ? "bg-primary-50/60" : "hover:bg-cream-50")}>
       <td className="px-3 py-3 pointer-coarse:px-1 pointer-coarse:py-1">
@@ -630,11 +641,7 @@ function ContactRow({ row, index, now, owner, checked, onCheck }: { row: Contact
           <select
             value={stage}
             aria-label={`Étape de ${name}`}
-            onChange={(event) => {
-              const next = event.target.value as CrmStage;
-              if (stageNeedsSchedule(next)) setScheduling(next);
-              else moveTo(next);
-            }}
+            onChange={(event) => onMove(event.target.value as CrmStage)}
             className="cursor-pointer rounded-full bg-transparent py-0.5 pr-1 text-xs font-medium text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
           >
             {CRM_STAGES.map((entry) => (
@@ -644,15 +651,6 @@ function ContactRow({ row, index, now, owner, checked, onCheck }: { row: Contact
             ))}
           </select>
         </span>
-        <ScheduleModal
-          stage={scheduling}
-          subject={name}
-          onCancel={() => setScheduling(null)}
-          onConfirm={(scheduledAt) => {
-            if (scheduling) moveTo(scheduling, scheduledAt);
-            setScheduling(null);
-          }}
-        />
       </td>
       {owner ? <td className="max-w-[10rem] truncate px-3 py-3 text-ink-700">{owner.name ?? <span className="text-ink-500">Non attribué</span>}</td> : null}
       <td className="max-w-[14rem] px-3 py-3">

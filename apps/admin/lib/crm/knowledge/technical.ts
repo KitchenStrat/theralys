@@ -60,7 +60,7 @@ export const FACTS_FROM_OTHER_APPS = {
  * la prochaine fois que la question est posée (`ask.ts`) : elle a pu l'être
  * sans ces faits. À avancer chaque fois que ce fichier change sur le fond.
  */
-export const KNOWLEDGE_REVISED_AT = new Date("2026-12-20T19:00:00Z");
+export const KNOWLEDGE_REVISED_AT = new Date("2026-12-20T19:45:00Z");
 
 const list = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`);
 

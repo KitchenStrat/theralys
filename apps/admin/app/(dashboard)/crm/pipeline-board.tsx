@@ -100,7 +100,9 @@ export function PipelineBoard({
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollEdge, setScrollEdge] = useState<{ start: boolean; end: boolean }>({ start: true, end: false });
-  const timers = useRef<{ notice?: ReturnType<typeof setTimeout>; landed?: ReturnType<typeof setTimeout>; party?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ notice?: ReturnType<typeof setTimeout>; landed?: ReturnType<typeof setTimeout>; party?: ReturnType<typeof setTimeout>; scroll?: ReturnType<typeof setTimeout> }>({});
+  /** Destination du défilement lancé par une flèche, tant qu'il est en cours. */
+  const scrollGoal = useRef<number | null>(null);
 
   // Un déplacement confirmé par le serveur (la carte y est à sa nouvelle étape, ou a quitté le tableau) n'a plus à être simulé
   useEffect(() => {
@@ -116,6 +118,7 @@ export function PipelineBoard({
       clearTimeout(pending.notice);
       clearTimeout(pending.landed);
       clearTimeout(pending.party);
+      clearTimeout(pending.scroll);
     };
   }, []);
 
@@ -132,10 +135,21 @@ export function PipelineBoard({
     setScrollEdge({ start: element.scrollLeft <= 2, end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 2 });
   };
   useEffect(readScroll, [columns]);
-  /** Fait défiler le tableau d'un écran de cases, vers les étapes suivantes ou précédentes. */
+  /**
+   * Fait défiler le tableau d'un écran de cases, vers les étapes suivantes ou
+   * précédentes. Deux clics rapprochés s'additionnent : le second part de la
+   * destination du premier, pas de la position atteinte en cours de route.
+   */
   const scrollBy = (direction: 1 | -1) => {
     const element = scroller.current;
-    if (element) element.scrollBy({ left: direction * element.clientWidth * 0.9, behavior: "smooth" });
+    if (!element) return;
+    const from = scrollGoal.current ?? element.scrollLeft;
+    const goal = Math.max(0, Math.min(element.scrollWidth - element.clientWidth, from + direction * element.clientWidth * 0.9));
+    scrollGoal.current = goal;
+    element.scrollTo({ left: goal, behavior: "smooth" });
+    // Le défilement arrivé (ou repris à la main), la prochaine flèche repart de la position réelle
+    clearTimeout(timers.current.scroll);
+    timers.current.scroll = setTimeout(() => (scrollGoal.current = null), 1200);
   };
 
   /** Affiche un message flottant, qui s'efface de lui-même. */

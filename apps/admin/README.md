@@ -14,10 +14,19 @@ clients et des publications.
   requête, `lib/crm/scope.ts`). `app/(dashboard)/equipe/` — comptes et
   activité des commerciaux, admin seulement. `app/invitation/` — page publique
   où un commercial choisit son mot de passe. Détail dans le README racine.
+  Les treize cases du pipeline et celles qui demandent une date sont dans
+  `lib/crm/model.ts` (`CRM_STAGES`, `STAGE_SCHEDULE`) ; la fenêtre de date
+  dans `crm/schedule-modal.tsx` ; le tableau de bord d'un commercial dans
+  `crm/tableau-de-bord/` (`lib/crm/dashboard.ts`, calculs purs dans
+  `lib/crm/dashboard-stats.ts`).
 - `app/(dashboard)/crm/questions/` et `lib/crm/knowledge/` — l'assistant du
   CRM et la base commune de questions et d'objections : `ask.ts` (une
-  question, de bout en bout), `product.ts` et `landing.ts` (ce que l'assistant
-  sait), `store.ts` (la base), `model.ts` (rubriques, états, filtres). Tests
+  question, de bout en bout), `product.ts`, `technical.ts` et `landing.ts` (ce
+  que l'assistant sait : formules et prix, fonctionnement technique, page
+  publique), `store.ts` (la base), `model.ts` (rubriques, états, filtres).
+  `technical.test.ts` relit les fichiers des autres applications d'où viennent
+  les faits techniques : il casse si le produit change sans que
+  `technical.ts` suive. Tests
   sur une vraie base : `lib/crm/knowledge/ask.db.test.ts` (ignorés sans
   `ADMIN_TEST_DATABASE_URL`).
 - `app/(dashboard)/avis/` et `lib/feedback.ts` — « Avis clients » : ce que

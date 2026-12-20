@@ -96,3 +96,10 @@ main .shadow-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-pop);
 }
+/* Une fenêtre ouverte depuis l'intérieur d'une carte : la carte reste à plat.
+   Soulevée, son transform ferait d'elle le bloc conteneur de la fenêtre
+   (`position: fixed`), qui sauterait dans la carte à chaque survol. */
+main .shadow-card:has([aria-modal="true"]) {
+  transform: none;
+  transition: none;
+}

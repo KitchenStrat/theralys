@@ -247,23 +247,61 @@ dégradé par section, un seul accent chaud.
     prochaine tâche, date d&apos;ajout, dernier contact, formule envisagée,
     opposition au démarchage. Recherche libre, tri, **export CSV** du résultat,
     actions groupées (étape, étiquette, opposition, suppression).
-  - **Pipeline**, vue d&apos;ouverture du CRM, sur le modèle de Pipedrive : une
-    colonne par étape en cours (À contacter → Contacté → Intéressé → Démo
-    envoyée → Rendez-vous → Proposition) avec sa valeur et son nombre
-    d&apos;affaires. Une carte se glisse d&apos;une colonne à l&apos;autre ; pendant le
-    geste, deux zones « Perdu » (avec motif) et « Gagné » apparaissent en bas
-    de l&apos;écran. Chaque carte signale sa prochaine tâche (en retard, du jour,
-    prévue, aucune), ouvre la fiche au clic, et « + » ajoute une affaire
-    directement dans une colonne. La vue Liste reste à un clic.
+  - **Pipeline**, vue d&apos;ouverture du CRM, sur le modèle de Pipedrive : treize
+    cases, dans l&apos;ordre du cycle de vente (`CRM_STAGES`,
+    `apps/admin/lib/crm/model.ts`) — À contacter, À rappeler 1, À rappeler 2,
+    À rappeler 3, Pas intéressé, R1, R1 annulé, R2, R2 annulé, R3, R3 annulé,
+    Signature, Résiliation. Le tableau prend la largeur de l&apos;écran : les six
+    premières cases (jusqu&apos;à « R1 ») y tiennent côte à côte, les sept
+    suivantes défilent sur le côté (flèches « Étapes suivantes / précédentes »,
+    molette, doigt ; une carte tenue près du bord fait défiler le tableau).
+    Chaque case affiche sa valeur et son nombre d&apos;affaires. Une carte se glisse
+    d&apos;une case à l&apos;autre ; pendant le geste, trois zones « Supprimer », « Pas
+    intéressé » (avec motif) et « Signature » apparaissent en bas de l&apos;écran.
+    Chaque carte signale sa prochaine tâche (en retard, du jour, prévue,
+    aucune), ouvre la fiche au clic, et « + » ajoute une affaire directement
+    dans une case. La vue Liste reste à un clic.
+  - **Date de relance et de rendez-vous** : une fiche qui entre dans « À
+    rappeler 1, 2 ou 3 » ou dans « R1 » ouvre une fenêtre
+    (`crm/schedule-modal.tsx`) où le commercial note la date et l&apos;heure de la
+    relance ou du rendez-vous — depuis le pipeline (glisser ou menu de la
+    carte), la liste, la fiche, les actions groupées et la création d&apos;un
+    prospect. Annuler laisse la fiche où elle était ; le serveur refuse le
+    déplacement sans date (`STAGE_SCHEDULE`). La date devient une tâche de la
+    fiche (« Rappel 1 », « Rendez-vous R1 »…), visible avec son heure sur la
+    carte, et se referme d&apos;elle-même quand la fiche change de case
+    (`changeStage`, `lib/crm/write.ts`). Calendly n&apos;est pas branché : le jour
+    venu, son webhook appellera `changeStage(…, { scheduledAt })` pour ranger
+    la fiche en « R1 » sans saisie.
+  - **Reprise de l&apos;ancien pipeline** : l&apos;étape est un texte en base, sans
+    migration à lancer. Au premier chargement du CRM, les fiches des
+    anciennes étapes sont rangées dans les nouvelles (`adoptCurrentStages`,
+    `lib/crm/data.ts`) : Contacté, Intéressé et Démo envoyée → À rappeler 1 ;
+    Rendez-vous → R1 ; Proposition → R2. « Perdu » s&apos;appelle « Pas intéressé »
+    et « Client » s&apos;appelle « Signature » (mêmes identifiants `lost` et `won`).
+    Chaque fiche reprise le note dans son historique.
   - **Identité visuelle** : chaque étape a sa couleur et son icône
     (`apps/admin/lib/crm/stage-style.ts`), les mêmes dans le pipeline, la
-    liste, la fiche et la corbeille. L&apos;ordre des six teintes alterne froid et
-    chaud pour que deux étapes voisines restent distinctes en vision
-    daltonienne ; « Client » et « Perdu » gardent le vert et le rouge d&apos;état.
+    liste, la fiche et la corbeille : les trois rappels en dégradé d&apos;orangé,
+    les rendez-vous R1, R2, R3 en violet, sarcelle et ambre, leurs annulations
+    en gris ; « Signature » et « Pas intéressé » gardent le vert et le rouge
+    d&apos;état, « Résiliation » un rose soutenu.
     Les mouvements (cartes en cascade, carte qui se pose, zones qui montent,
-    chiffres qui roulent, confettis d&apos;une affaire gagnée) sont en CSS
+    chiffres qui roulent, confettis d&apos;une signature) sont en CSS
     (`.crm-*` dans `apps/admin/app/globals.css`) et s&apos;effacent quand le
     système demande un mouvement réduit.
+  - **Tableau de bord des commerciaux** (`/crm/tableau-de-bord`) : chiffre
+    d&apos;affaires mensuel des clients signés, signatures et résiliations du
+    mois, taux de résiliation, six derniers mois, liste des clients et des
+    résiliations. Un commercial n&apos;y voit que ses clients (« Mon tableau de
+    bord », deuxième onglet de son menu) ; l&apos;admin choisit un commercial,
+    toute l&apos;équipe ou les fiches non attribuées (`?commercial=`). Le montant
+    d&apos;un client vient de son abonnement quand la fiche est reliée à son site
+    (`subscriptions`), sinon de la formule et de la durée notées sur la
+    fiche ; un client sans l&apos;un ni l&apos;autre compte pour 0 € et l&apos;écran le
+    signale. Un client signé dont l&apos;abonnement est résilié passe de lui-même
+    en « Résiliation » (`syncChurnedContacts`). Calculs purs et testés dans
+    `lib/crm/dashboard-stats.ts`, lecture bornée dans `lib/crm/dashboard.ts`.
   - **Corbeille** : supprimer une carte (zone « Supprimer » pendant le
     glisser, menu de la carte, fiche, actions groupées, suppression d&apos;une
     liste importée) ne l&apos;efface pas. La fiche quitte le pipeline, la liste,
@@ -276,7 +314,7 @@ dégradé par section, un seul accent chaud.
     changements d&apos;étape) et **tâches de relance** datées.
   - Lié au reste : les demandes de la vitrine et les démos arrivent dans le
     CRM, « Créer sa démo » préremplit la démo depuis la fiche, et la conversion
-    en client passe le prospect à « Client ».
+    en client passe le prospect à « Signature ».
   - Trois tables (`crm_contacts`, `crm_activities`, `crm_imports`), migration
     `0011_crm`. Tant qu&apos;elle n&apos;est pas appliquée, l&apos;onglet affiche un bandeau
     et l&apos;ancienne liste des leads.
@@ -286,12 +324,14 @@ dégradé par section, un seul accent chaud.
     ce qui exige l&apos;admin (`requireAdmin`) reste fermé aux commerciaux ; seul le
     CRM leur est ouvert (`requireStaff`). Le garde d&apos;entrée (`middleware.ts`,
     règles dans `lib/staff.ts`) ne laisse passer un jeton de commercial que
-    sur `/crm` et ses fiches ; chaque page et chaque action revérifie, et relit
-    le compte en base : un compte désactivé perd l&apos;accès à sa page suivante,
+    sur `/crm`, ses fiches, son tableau de bord et la base de questions ;
+    chaque page et chaque action revérifie, et relit le compte en base : un
+    compte désactivé perd l&apos;accès à sa page suivante,
     sans attendre l&apos;expiration du jeton. Le studio (espace client) refuse ces
     comptes.
   - **Ce que voit un commercial** : uniquement les prospects dont il est le
-    propriétaire (`crm_contacts.owner_id`) — pipeline, liste, compteurs, fiche.
+    propriétaire (`crm_contacts.owner_id`) — pipeline, liste, compteurs, fiche,
+    tableau de bord.
     La borne est écrite une fois (`lib/crm/scope.ts`) et portée par chaque
     requête SQL, lecture comme écriture ; la fiche d&apos;un autre est
     « introuvable ». Il crée des fiches (elles lui appartiennent), les
@@ -333,11 +373,28 @@ dégradé par section, un seul accent chaud.
   la base commune.
   - **Ce qu'il sait, et rien d'autre** : la définition du produit
     (`lib/crm/knowledge/product.ts`, écrite depuis `@theralys/db` : formules,
-    prix, économies, engagement), le texte de la page publique, relu au plus
+    prix, économies, engagement), le fonctionnement technique
+    (`technical.ts`, ci-dessous), le texte de la page publique, relu au plus
     une fois par heure (`landing.ts` ; les témoignages d'illustration et le
     formulaire en sont écartés) et les fiches validées par l'admin, qui font
     foi. Ce que ces sources ne disent pas n'est pas inventé : la fiche part
     « À vérifier ».
+  - **Questions techniques** (`lib/crm/knowledge/technical.ts`, bloc
+    `<fonctionnement>` du prompt) : hébergement et nom de domaine, contenu du
+    site, statistiques et cookies, blog, réseaux sociaux, fiche Google, Google
+    Ads et Meta Ads, praticien qui a déjà un site, Académie, démonstration,
+    compte et sécurité. Les chiffres sont lus dans le code (`@theralys/db`,
+    `@theralys/shared`), pas recopiés ; ce qui vit dans une autre application
+    (extensions de domaine, durée d'une démo, Académie fermée, Search Console
+    fermée aux clients) est écrit dans `FACTS_FROM_OTHER_APPS` et
+    `technical.test.ts` relit les fichiers d'origine : si le produit change
+    sans que ce module suive, le test casse. Le bloc dit aussi ce que le
+    produit ne fait pas (hébergement chez Vercel aux États-Unis et non « en
+    France », aucune publication automatique sur les réseaux, pas de gestion
+    de compte publicitaire, pas de moteur de réservation), pour que
+    l'assistant ne le promette pas. Après une révision de ce module
+    (`KNOWLEDGE_REVISED_AT`), une fiche non validée écrite avant est réécrite
+    à la prochaine question identique ; une fiche validée ne bouge pas.
   - **Une base qui ne se remplit pas de doublons** : une question déjà posée
     dans les mêmes mots (casse, accents et ponctuation mis à part) rend sa
     fiche sans appel au modèle ; une question que l'assistant reconnaît
