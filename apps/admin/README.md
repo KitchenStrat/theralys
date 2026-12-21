@@ -18,7 +18,12 @@ clients et des publications.
   `lib/crm/model.ts` (`CRM_STAGES`, `STAGE_SCHEDULE`) ; la fenêtre de date
   dans `crm/schedule-modal.tsx` ; le tableau de bord d'un commercial dans
   `crm/tableau-de-bord/` (`lib/crm/dashboard.ts`, calculs purs dans
-  `lib/crm/dashboard-stats.ts`).
+  `lib/crm/dashboard-stats.ts`) ; la section « Tâches », liste et calendrier,
+  dans `crm/taches/` (`lib/crm/tasks.ts`, rangement pur dans
+  `lib/crm/tasks-view.ts`). Les échéances (avec ou sans heure, du jour,
+  passées) se lisent dans `lib/crm/format.ts`. Toute nouvelle page du CRM
+  ouverte aux commerciaux s'inscrit dans `lib/staff.ts` (`salesMayOpen`) :
+  sans cela, le garde d'entrée les renvoie vers le CRM.
 - `app/(dashboard)/crm/questions/` et `lib/crm/knowledge/` — l'assistant du
   CRM et la base commune de questions et d'objections : `ask.ts` (une
   question, de bout en bout), `product.ts`, `technical.ts` et `landing.ts` (ce

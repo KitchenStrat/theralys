@@ -83,7 +83,8 @@ async function generate(site: Site): Promise<void> {
   const home = await generator.generateHome(input);
 
   // Illustrations (fal.ai, ou SVG mock sans clé) : cabinet, portrait du
-  // praticien (sexe des paramètres de la démo), séance avec un(e) patient(e).
+  // praticien (sexe des paramètres de la démo), séance avec un(e) patient(e),
+  // échange au bureau pour les questions fréquentes.
   // Personnes fictives, remplaçables par de vraies photos dans le studio.
   // Un échec d'image ne bloque pas la démo.
   const imageProvider = createImageProvider();
@@ -93,7 +94,7 @@ async function generate(site: Site): Promise<void> {
   );
   const themeColor = PRESET_COLORS[home.theme.preset];
   // Prompts en anglais (FLUX y répond bien mieux) ; qualité « high » (FLUX dev)
-  // pour les trois photos principales — indispensable pour des visages crédibles.
+  // pour les quatre photos principales — indispensable pour des visages crédibles.
   const practitioner =
     input.gender === "feminin"
       ? "a French woman in her thirties, a wellness practitioner"
@@ -112,7 +113,7 @@ async function generate(site: Site): Promise<void> {
           "interior of an elegant wellness practitioner's consultation room in France, empty room, massage table or armchairs, plants and soft textiles",
         mood: "golden hour, warm sunlight streaming through a window, cozy and inviting, high-end interior photography, sharp focus",
       };
-  const [heroImage, aboutImage, futureImage] = await Promise.all([
+  const [heroImage, aboutImage, futureImage, faqImage] = await Promise.all([
     tryGenerateImage(imageProvider, {
       subject: heroCabinet.subject,
       mood: heroCabinet.mood,
@@ -137,10 +138,20 @@ async function generate(site: Site): Promise<void> {
       height: 1120,
       quality: "high",
     }),
+    // Questions fréquentes : le temps d'échange, au bureau, avant la séance
+    tryGenerateImage(imageProvider, {
+      subject: `${practitioner} seated at a desk in a bright consultation room, listening attentively and answering the questions of a client seen from behind in the foreground, open friendly expression`,
+      mood: "soft natural daylight, calm reassuring atmosphere, shallow depth of field, documentary editorial photography, natural authentic skin texture",
+      themeColor,
+      width: 896,
+      height: 1120,
+      quality: "high",
+    }),
   ]);
   let homeSections = withSectionImage(home.sections, "hero", heroImage);
   homeSections = withSectionImage(homeSections, "about", aboutImage);
   homeSections = withSectionImage(homeSections, "future", futureImage);
+  homeSections = withSectionImage(homeSections, "faq", faqImage);
 
   await db.delete(pages).where(eq(pages.siteId, site.id));
   await db.insert(pages).values({
@@ -375,7 +386,7 @@ async function tryGenerateImage(
  */
 function withSectionImage(
   sections: PageSections,
-  type: "hero" | "about" | "future",
+  type: "hero" | "about" | "future" | "faq",
   url: string | undefined,
 ): PageSections {
   return sections.map((section) =>

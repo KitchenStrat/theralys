@@ -4,16 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type DragEvent } from "react";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight, CircleX, EllipsisVertical, Plus, Trash2, TriangleAlert, Trophy, UserRound, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleX, Clock, EllipsisVertical, Plus, Trash2, TriangleAlert, Trophy, UserRound, X } from "lucide-react";
 import { Button, Input, Label, Modal } from "@theralys/ui";
 import type { ContactListRow, PipelineColumn } from "@/lib/crm/data";
 import { PIPELINE_COLUMN_LIMIT, filtersHref, type CrmFilters } from "@/lib/crm/filters";
-import { dueLabel, euros } from "@/lib/crm/format";
-import { CRM_STAGES, OPEN_STAGES, PIPELINE_VISIBLE_COUNT, STAGE_META, STAGE_TASKS, contactMonthlyValue, displayName, stageNeedsSchedule, stageOf, type CrmStage } from "@/lib/crm/model";
+import { dueLabel, euros, taskHasTime, type DueTone } from "@/lib/crm/format";
+import { CRM_STAGES, OPEN_STAGES, PIPELINE_VISIBLE_COUNT, STAGE_META, contactMonthlyValue, displayName, stageNeedsSchedule, stageOf, type CrmStage } from "@/lib/crm/model";
 import { STAGE_COLOR } from "@/lib/crm/stage-style";
 import { deleteContact, restoreFromTrash, setStage } from "./actions";
 import { ScheduleModal } from "./schedule-modal";
 import { Avatar, StageIcon } from "./ui";
+import { useClock } from "./use-clock";
 
 /** Où une carte peut être lâchée : une étape, ou la corbeille. */
 type Target = CrmStage | "trash";
@@ -39,15 +40,34 @@ export function projectMoves(columns: PipelineColumn[], moves: Record<string, Ta
     const value = contactMonthlyValue(card);
     board = board.map((column) => {
       if (column.stage === card.stage) return { ...column, count: column.count - 1, monthlyValue: column.monthlyValue - value, cards: column.cards.filter((entry) => entry.id !== id) };
-      if (column.stage === stage) return { ...column, count: column.count + 1, monthlyValue: column.monthlyValue + value, cards: [{ ...card, stage: column.stage }, ...column.cards] };
+      if (column.stage === stage) return { ...column, count: column.count + 1, monthlyValue: column.monthlyValue + value, cards: insertByTask(column.cards, { ...card, stage: column.stage }) };
       return column;
     });
   }
   return board;
 }
 
-/** Heure d'une relance ou d'un rendez-vous, vue de Paris : « 14:30 ». */
-const TIME = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+/** Instant de la prochaine tâche d'une carte ; l'infini quand elle n'en a pas (ces cartes ferment la colonne). */
+const taskInstant = (card: ContactListRow) => (card.nextActionAt ? new Date(card.nextActionAt).getTime() : Number.POSITIVE_INFINITY);
+
+/**
+ * Range une carte dans une colonne à sa place dans l'ordre des tâches — la
+ * plus ancienne échéance en haut, les cartes sans tâche à la fin —, celui
+ * dans lequel le serveur rend les colonnes (`pipelineColumns`).
+ */
+export function insertByTask(cards: ContactListRow[], card: ContactListRow): ContactListRow[] {
+  const at = taskInstant(card);
+  // Sans tâche, la carte déplacée vient en tête des cartes sans tâche : c'est la plus récemment modifiée
+  const index = cards.findIndex((other) => (at === Number.POSITIVE_INFINITY ? taskInstant(other) === at : taskInstant(other) > at));
+  return index === -1 ? [...cards, card] : [...cards.slice(0, index), card, ...cards.slice(index)];
+}
+
+/** Teinte d'une carte selon sa prochaine tâche : verte le jour même, rouge quand la tâche est passée. */
+const CARD_TONE: Record<DueTone, string> = {
+  warning: "border-success-500/45 bg-success-100/70",
+  danger: "border-danger-500/45 bg-danger-100/70",
+  neutral: "border-cream-200 bg-white",
+};
 
 /** Largeur des colonnes : en plein écran, les cases jusqu'à « R1 » tiennent côte à côte ; les suivantes défilent sur le côté. */
 const COLUMN_GAP_REM = 0.375;
@@ -95,6 +115,8 @@ export function PipelineBoard({
   const [party, setParty] = useState(0);
   const [lost, setLost] = useState<{ id: string; name: string } | null>(null);
   const [reason, setReason] = useState("");
+  // Les cartes se teintent d'après l'heure qu'il est, pas celle du chargement de la page
+  const clock = useClock(now);
   // Carte en attente de sa date : elle ne change de case qu'une fois la date notée
   const [scheduling, setScheduling] = useState<{ id: string; name: string; stage: CrmStage } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -338,7 +360,7 @@ export function PipelineBoard({
                     <PipelineCard
                       key={card.id}
                       card={card}
-                      now={now}
+                      now={clock}
                       column={index}
                       row={row}
                       canDelete={canDelete}
@@ -513,10 +535,10 @@ function PipelineCard({
   onMove: (target: Target) => void;
 }) {
   const name = displayName(card);
-  const day = card.nextActionAt ? dueLabel(new Date(card.nextActionAt), now) : null;
-  // Une relance ou un rendez-vous a une heure : elle se lit sur la carte
-  const timed = card.nextActionAt && card.nextAction && STAGE_TASKS.includes(card.nextAction);
-  const due = day && timed ? { ...day, text: `${day.text} · ${TIME.format(new Date(card.nextActionAt!))}` } : day;
+  const dueAt = card.nextActionAt ? new Date(card.nextActionAt) : null;
+  // Une échéance dont l'heure est précisée (relance, rendez-vous, tâche à heure dite) la montre sur la carte
+  const timed = dueAt !== null && taskHasTime(dueAt, card.nextAction);
+  const due = dueAt ? dueLabel(dueAt, now, timed) : null;
   const value = contactMonthlyValue(card);
   const context = [card.company && card.company !== name ? card.company : "", card.profession, card.city].filter(Boolean).join(" · ");
   return (
@@ -533,7 +555,9 @@ function PipelineCard({
         requestAnimationFrame(onDragStart);
       }}
       onDragEnd={onDragEnd}
-      className="crm-card group relative cursor-grab rounded-lg border border-cream-200 bg-white p-3 shadow-sm active:cursor-grabbing"
+      // Verte : la tâche est pour aujourd'hui. Rouge : elle est passée
+      data-due={due?.tone === "warning" ? "today" : due?.tone === "danger" ? "overdue" : undefined}
+      className={clsx("crm-card group relative cursor-grab rounded-lg border p-3 shadow-sm active:cursor-grabbing", CARD_TONE[due?.tone ?? "neutral"])}
     >
       <div className="flex items-start gap-2.5">
         <Avatar contact={card} />
@@ -560,7 +584,7 @@ function PipelineCard({
       {card.doNotContact ? <p className="mt-1.5 text-xs font-medium text-danger-500">Ne pas contacter</p> : null}
       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-cream-100 pt-2">
         <span className="text-xs font-semibold text-ink-900 tabular-nums">{value > 0 ? `${euros(value)}/mois` : ""}</span>
-        <TaskStatus due={due} task={card.nextAction} />
+        <TaskStatus due={due} task={card.nextAction} timed={timed} />
       </div>
 
       <label className="absolute top-1.5 right-1.5 z-10 grid h-7 w-7 place-items-center rounded-md text-ink-500 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 hover:bg-cream-100 [@media(hover:none)]:opacity-100 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11">
@@ -588,7 +612,7 @@ function PipelineCard({
 }
 
 /** Prochaine tâche de l'affaire, d'un coup d'œil : en retard, pour aujourd'hui, prévue, ou aucune. */
-function TaskStatus({ due, task }: { due: { text: string; tone: "danger" | "warning" | "neutral" } | null; task: string | null }) {
+function TaskStatus({ due, task, timed }: { due: { text: string; tone: DueTone } | null; task: string | null; timed: boolean }) {
   if (!due) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-warning-500" title="Aucune tâche prévue">
@@ -600,6 +624,8 @@ function TaskStatus({ due, task }: { due: { text: string; tone: "danger" | "warn
   const label = [task, due.text].filter(Boolean).join(" · ");
   return (
     <span className={clsx("inline-flex min-w-0 items-center gap-1.5 text-xs", due.tone === "danger" ? "font-medium text-danger-500" : due.tone === "warning" ? "font-medium text-success-500" : "text-ink-500")} title={label}>
+      {/* L'horloge accompagne l'heure : un retard de plusieurs jours ne la redit pas */}
+      {timed && /\d{2}:\d{2}/.test(due.text) ? <Clock size={12} strokeWidth={2.4} aria-hidden className="shrink-0" /> : null}
       <span className="truncate">{due.text}</span>
       <span aria-hidden className={clsx("grid h-4 w-4 shrink-0 place-items-center rounded-full text-white", due.tone === "danger" ? "bg-danger-500" : due.tone === "warning" ? "bg-success-500" : "bg-ink-300")}>
         <ChevronRight size={11} strokeWidth={3.2} />

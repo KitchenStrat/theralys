@@ -10,7 +10,7 @@ import { Badge, Button, Card, Input, Label, Modal, Segmented, Select } from "@th
 import type { CrmViewer } from "@/lib/crm/access";
 import type { ContactDetail } from "@/lib/crm/data";
 import { EMPTY_FILTERS, UNASSIGNED, filtersHref } from "@/lib/crm/filters";
-import { dateInputValue, dateTime, dueDateFromInput, dueLabel, euros, shortDate } from "@/lib/crm/format";
+import { dateInputValue, dateTime, dueInstantFromInput, dueLabel, euros, shortDate, taskHasTime } from "@/lib/crm/format";
 import { ACTIVITY_LABELS, CRM_STAGES, LOGGABLE_KINDS, STAGE_META, contactMonthlyValue, displayName, isPeriodInterest, isPlanInterest, isTrashed, sourceLabel, stageNeedsSchedule, stageOf, type ActivityKind, type CrmStage, type LoggableKind } from "@/lib/crm/model";
 import { departmentOf, formatPhone } from "@/lib/crm/normalize";
 import type { RepOption } from "@/lib/crm/team";
@@ -445,6 +445,8 @@ function Missing() {
 function TasksCard({ contactId, tasks, now, working, act, removable }: { contactId: string; tasks: ContactDetail["activities"]; now: Date; working: boolean; act: Act; removable: (task: { authorId: string | null }) => boolean }) {
   const [body, setBody] = useState("");
   const [due, setDue] = useState(dateInputValue(new Date(now.getTime() + DAY)));
+  // Heure facultative : sans elle, la tâche vaut pour toute la journée
+  const [time, setTime] = useState("");
   const shortcuts: [string, number][] = [
     ["Aujourd'hui", 0],
     ["Demain", 1],
@@ -458,7 +460,8 @@ function TasksCard({ contactId, tasks, now, working, act, removable }: { contact
       {tasks.length > 0 ? (
         <ul className="mt-3 space-y-2">
           {tasks.map((task) => {
-            const label = task.dueAt ? dueLabel(new Date(task.dueAt), now) : null;
+            const dueAt = task.dueAt ? new Date(task.dueAt) : null;
+            const label = dueAt ? dueLabel(dueAt, now, taskHasTime(dueAt, task.body)) : null;
             return (
               <li key={task.id} className="flex items-start gap-3 rounded-xl border border-cream-200 bg-cream-50 px-3 py-2.5">
                 <label className="grid shrink-0 place-items-center pointer-coarse:-my-2 pointer-coarse:-ml-2 pointer-coarse:h-11 pointer-coarse:w-11">
@@ -466,7 +469,7 @@ function TasksCard({ contactId, tasks, now, working, act, removable }: { contact
                 </label>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm break-words text-ink-900">{task.body}</p>
-                  {label ? <p className={clsx("text-xs", label.tone === "danger" ? "font-semibold text-danger-500" : label.tone === "warning" ? "font-semibold text-ink-900" : "text-ink-500")}>{label.text}</p> : null}
+                  {label ? <p className={clsx("text-xs", label.tone === "danger" ? "font-semibold text-danger-500" : label.tone === "warning" ? "font-semibold text-success-500" : "text-ink-500")}>{label.text}</p> : null}
                 </div>
                 {removable(task) ? (
                   <button type="button" disabled={working} onClick={() => act(() => deleteActivity(task.id))} className="rounded px-1.5 text-xs text-ink-500 hover:text-danger-500 pointer-coarse:-my-2" aria-label={`Supprimer la tâche « ${task.body} »`}>
@@ -481,13 +484,16 @@ function TasksCard({ contactId, tasks, now, working, act, removable }: { contact
         <p className="mt-2 text-sm text-ink-500">Aucune tâche prévue. Planifiez la prochaine action pour ne pas laisser ce prospect refroidir.</p>
       )}
       <form
-        className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+        className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
         onSubmit={(event) => {
           event.preventDefault();
-          const dueAt = dueDateFromInput(due);
+          const dueAt = dueInstantFromInput(due, time);
           act(
             () => (dueAt ? addTask({ contactId, body, dueAt }) : Promise.resolve({ ok: false as const, error: "Choisissez une échéance." })),
-            () => setBody(""),
+            () => {
+              setBody("");
+              setTime("");
+            },
           );
         }}
       >
@@ -498,6 +504,10 @@ function TasksCard({ contactId, tasks, now, working, act, removable }: { contact
         <div>
           <Label htmlFor="crm-task-due">Échéance</Label>
           <Input id="crm-task-due" type="date" value={due} onChange={(event) => setDue(event.target.value)} required />
+        </div>
+        <div>
+          <Label htmlFor="crm-task-time">Heure (facultative)</Label>
+          <Input id="crm-task-time" type="time" step={300} value={time} onChange={(event) => setTime(event.target.value)} />
         </div>
         <Button type="submit" disabled={working || body.trim() === ""}>
           Planifier

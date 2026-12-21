@@ -15,8 +15,8 @@ const TABS = [
   { href: "/equipe", label: "Équipe" },
 ];
 
-/** Un commercial n'a que le CRM et son tableau de bord : les autres onglets ne lui sont pas montrés (et lui sont fermés côté serveur). */
-const SALES_TABS = [...TABS.filter((tab) => tab.href === "/crm"), { href: "/crm/tableau-de-bord", label: "Mon tableau de bord" }];
+/** Un commercial n'a que le CRM, ses tâches et son tableau de bord : les autres onglets ne lui sont pas montrés (et lui sont fermés côté serveur). */
+const SALES_TABS = [...TABS.filter((tab) => tab.href === "/crm"), { href: "/crm/taches", label: "Tâches" }, { href: "/crm/tableau-de-bord", label: "Mon tableau de bord" }];
 
 export function NavTabs({ role }: { role: StaffRole }) {
   const pathname = usePathname();

@@ -2,16 +2,14 @@
 
 import { useEffect, useId, useState } from "react";
 import { Button, Input, Label, Modal } from "@theralys/ui";
+import { dateInputValue, dueInstantFromInput } from "@/lib/crm/format";
 import { STAGE_META, STAGE_SCHEDULE, type CrmStage } from "@/lib/crm/model";
 
 const pad = (value: number) => String(value).padStart(2, "0");
-const dateValue = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-/** Un jour à venir, à une heure ronde, dans le fuseau de la personne. */
+/** Un jour à venir, à une heure ronde, à l'heure de Paris. */
 function dayAt(daysAhead: number, hour: number): { date: string; time: string } {
-  const day = new Date();
-  day.setDate(day.getDate() + daysAhead);
-  return { date: dateValue(day), time: `${pad(hour)}:00` };
+  return { date: dateInputValue(new Date(Date.now() + daysAhead * 86_400_000)), time: `${pad(hour)}:00` };
 }
 
 const SHORTCUTS: { label: string; value: () => { date: string; time: string } }[] = [
@@ -21,11 +19,9 @@ const SHORTCUTS: { label: string; value: () => { date: string; time: string } }[
   { label: "Dans une semaine", value: () => dayAt(7, 9) },
 ];
 
-/** Instant d'une date et d'une heure saisies, lues dans le fuseau de la personne ; null si l'une manque ou n'est pas lisible. */
+/** Instant d'une date et d'une heure saisies, lues à l'heure de Paris ; null si l'une manque ou n'est pas lisible. */
 export function scheduledInstant(date: string, time: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
-  const instant = new Date(`${date}T${time}:00`);
-  return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
+  return /^\d{2}:\d{2}$/.test(time) ? dueInstantFromInput(date, time) : null;
 }
 
 /**

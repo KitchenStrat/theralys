@@ -28,15 +28,18 @@ const KNOWLEDGE_PATH = "/crm/questions";
 /** Le tableau de bord d'un commercial : chiffre d'affaires de ses clients, résiliations. */
 const DASHBOARD_PATH = "/crm/tableau-de-bord";
 
+/** Ses tâches, en liste ou en calendrier. */
+const TASKS_PATH = "/crm/taches";
+
 /**
- * Un commercial n'ouvre que le CRM, ses fiches, son tableau de bord et la
- * base de questions.
+ * Un commercial n'ouvre que le CRM, ses fiches, ses tâches, son tableau de
+ * bord et la base de questions.
  * Refus par défaut : tout autre chemin (corbeille et export du CRM compris)
  * lui est fermé, y compris ceux qui seront ajoutés plus tard sans être
  * inscrits ici.
  */
 export function salesMayOpen(pathname: string): boolean {
-  return pathname === "/crm" || pathname === KNOWLEDGE_PATH || pathname === DASHBOARD_PATH || CONTACT_PATH.test(pathname);
+  return pathname === "/crm" || pathname === KNOWLEDGE_PATH || pathname === DASHBOARD_PATH || pathname === TASKS_PATH || CONTACT_PATH.test(pathname);
 }
 
 /** Où envoyer une requête selon le rôle porté par le jeton : laisser passer, vers le CRM, ou vers la connexion. */

@@ -25,7 +25,7 @@ import {
   type CrmFilters,
   type CrmView,
 } from "@/lib/crm/filters";
-import { dueLabel, euros, shortDate } from "@/lib/crm/format";
+import { dueLabel, euros, shortDate, taskHasTime } from "@/lib/crm/format";
 import { CRM_STAGES, STAGE_META, displayName, sourceLabel, stageNeedsSchedule, stageOf, type CrmStage } from "@/lib/crm/model";
 import { formatPhone } from "@/lib/crm/normalize";
 import type { RepOption } from "@/lib/crm/team";
@@ -85,6 +85,10 @@ export function CrmClient({ role, reps, filters, kpis, facets, summary, list, co
           <p className="mt-1 text-sm text-ink-500">{admin ? "Vos prospects, de la première liste à la signature." : "Vos prospects, du premier contact à la signature."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/crm/taches" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-white hover:text-primary-700 pointer-coarse:min-h-11">
+            <ListTodo size={15} aria-hidden />
+            Tâches
+          </Link>
           <Link href="/crm/tableau-de-bord" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-white hover:text-primary-700 pointer-coarse:min-h-11">
             <Wallet size={15} aria-hidden />
             {admin ? "Tableaux de bord" : "Mon tableau de bord"}
@@ -119,7 +123,8 @@ export function CrmClient({ role, reps, filters, kpis, facets, summary, list, co
           value={(kpis.overdue + kpis.dueToday).toLocaleString("fr-FR")}
           hint={kpis.overdue > 0 ? `dont ${kpis.overdue.toLocaleString("fr-FR")} en retard` : "tâches du jour"}
           tone={kpis.overdue > 0 ? "danger" : kpis.dueToday > 0 ? "warning" : undefined}
-          href={filtersHref({ ...EMPTY_FILTERS, view: "liste", action: kpis.overdue > 0 ? "overdue" : "today", sort: "action" })}
+          // Les tâches ont leur page : en retard d'abord, puis celles du jour
+          href="/crm/taches"
         />
         <Kpi icon={Trophy} color={STAGE_COLOR.won} label="Signatures ce mois" value={kpis.wonThisMonth.toLocaleString("fr-FR")} hint={kpis.winRate === null ? "aucune affaire close" : `${Math.round(kpis.winRate * 100)} % des affaires closes`} href={filtersHref({ ...EMPTY_FILTERS, view: "liste", stages: ["won"] })} />
         <Kpi icon={Wallet} color={STAGE_COLOR.r2} label="Valeur en cours" value={`${euros(kpis.openMonthlyValue)}`} hint="par mois, formules envisagées" className="col-span-2 lg:col-span-1" />
@@ -592,7 +597,8 @@ function PageLink({ href, disabled, children }: { href: string; disabled: boolea
 /** `owner` : colonne « Commercial » de l'admin (nom, ou null si la fiche n'est attribuée à personne) ; absente pour un commercial. */
 function ContactRow({ row, index, now, owner, checked, onCheck, onMove }: { row: ContactListRow; index: number; now: Date; owner: { name: string | null } | null; checked: boolean; onCheck: (checked: boolean) => void; onMove: (stage: CrmStage) => void }) {
   const name = displayName(row);
-  const due = row.nextActionAt ? dueLabel(new Date(row.nextActionAt), now) : null;
+  const dueAt = row.nextActionAt ? new Date(row.nextActionAt) : null;
+  const due = dueAt ? dueLabel(dueAt, now, taskHasTime(dueAt, row.nextAction)) : null;
   const place = [row.profession, [row.postalCode, row.city].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   const stage = stageOf(row.stage);
   return (
@@ -657,7 +663,7 @@ function ContactRow({ row, index, now, owner, checked, onCheck, onMove }: { row:
         {due ? (
           <>
             <p className="truncate text-ink-900">{row.nextAction}</p>
-            <p className={clsx("text-xs", due.tone === "danger" ? "font-semibold text-danger-500" : due.tone === "warning" ? "font-semibold text-ink-900" : "text-ink-500")}>{due.text}</p>
+            <p className={clsx("text-xs", due.tone === "danger" ? "font-semibold text-danger-500" : due.tone === "warning" ? "font-semibold text-success-500" : "text-ink-500")}>{due.text}</p>
           </>
         ) : (
           <span className="text-ink-500">—</span>

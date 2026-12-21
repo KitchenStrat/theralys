@@ -61,6 +61,7 @@ async function adminViewer(): Promise<CrmViewer> {
 
 function refresh(contactId?: string) {
   revalidatePath("/crm");
+  revalidatePath("/crm/taches");
   if (contactId) revalidatePath(`/crm/${contactId}`);
 }
 

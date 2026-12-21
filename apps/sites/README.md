@@ -34,6 +34,13 @@ sections stockées en base.
   aucun bouton ; tout le texte reste dans la page (référencement, lecteurs
   d'écran, affichage sans script). Les repères pratiques (durée, tarif,
   remboursement) restent visibles sous le bloc, sur toute la largeur.
+  « Questions fréquentes » avec photo : le titre et les questions d'un côté,
+  la photo de l'autre ; le plus court des deux blocs se centre sur l'autre,
+  et la photo suit la lecture des questions sur ordinateur, si bien qu'aucun
+  vide ne se creuse quand une réponse s'ouvre. Sans photo : le titre à
+  gauche, les questions à droite. Un site créé depuis l'admin reçoit une
+  photo pour cette section (`apps/admin/lib/generation.ts`), comme pour
+  l'accueil, « À propos » et la projection.
   La section Contact, sur fond clair, montre une fiche par
   cabinet (`lib/cabinets.ts` → `sitePlaces` : fiche Google ou adresse du
   contact, puis cabinets supplémentaires), avec des onglets quand il y en a

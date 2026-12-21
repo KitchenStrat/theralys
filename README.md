@@ -258,9 +258,33 @@ dégradé par section, un seul accent chaud.
     Chaque case affiche sa valeur et son nombre d&apos;affaires. Une carte se glisse
     d&apos;une case à l&apos;autre ; pendant le geste, trois zones « Supprimer », « Pas
     intéressé » (avec motif) et « Signature » apparaissent en bas de l&apos;écran.
-    Chaque carte signale sa prochaine tâche (en retard, du jour, prévue,
-    aucune), ouvre la fiche au clic, et « + » ajoute une affaire directement
-    dans une case. La vue Liste reste à un clic.
+    Chaque carte signale sa prochaine tâche, ouvre la fiche au clic, et « + »
+    ajoute une affaire directement dans une case. La vue Liste reste à un
+    clic.
+  - **Couleur et ordre des cartes** : une carte est **verte** le jour de sa
+    tâche, avec l'heure quand elle est précisée, et **rouge** quand la tâche
+    est passée — dès que l'heure l'est pour une tâche à heure dite, le
+    lendemain pour une tâche sans heure (`dueLabel`, `dueState`,
+    `lib/crm/format.ts`) ; l'écran se recale chaque minute. Dans chaque case,
+    les cartes sont dans l'ordre de leurs tâches : la plus ancienne échéance
+    en haut, les cartes sans tâche à la fin (`pipelineColumns`, et
+    `insertByTask` pour une carte qu'on vient de déplacer). Une tâche sans
+    heure est rangée à midi pile, heure de Paris ; une heure précisée à midi
+    est décalée d'une seconde (`hasDueTime`) : aucune colonne de plus en base.
+  - **Tâches** (`/crm/taches`, lien dans l'en-tête du CRM, onglet pour un
+    commercial) : toutes les tâches à la suite, groupées par échéance — en
+    retard, aujourd'hui, demain, cette semaine, plus tard —, avec six
+    périodes (à faire, en retard, aujourd'hui, demain, cette semaine,
+    faites). Chaque ligne dit quoi faire, pour qui (lien vers la fiche), à
+    quelle étape, avec le téléphone ; elle se coche, et se décoche depuis
+    « Faites ». L'option **Calendrier** montre le mois, du lundi au
+    dimanche : chaque jour liste ses tâches avec leur heure, aux mêmes
+    couleurs, et s'ouvre en détail sous la grille. Un commercial n'y voit que
+    les tâches de ses fiches ; l'admin choisit un commercial, les fiches non
+    attribuées ou toute l'équipe. Lecture bornée dans `lib/crm/tasks.ts`,
+    rangement pur et testé dans `lib/crm/tasks-view.ts`. Une tâche se
+    planifie depuis la fiche (heure facultative) ou en rangeant une carte
+    dans « À rappeler » ou « R1 ».
   - **Date de relance et de rendez-vous** : une fiche qui entre dans « À
     rappeler 1, 2 ou 3 » ou dans « R1 » ouvre une fenêtre
     (`crm/schedule-modal.tsx`) où le commercial note la date et l&apos;heure de la
@@ -324,14 +348,15 @@ dégradé par section, un seul accent chaud.
     ce qui exige l&apos;admin (`requireAdmin`) reste fermé aux commerciaux ; seul le
     CRM leur est ouvert (`requireStaff`). Le garde d&apos;entrée (`middleware.ts`,
     règles dans `lib/staff.ts`) ne laisse passer un jeton de commercial que
-    sur `/crm`, ses fiches, son tableau de bord et la base de questions ;
+    sur `/crm`, ses fiches, ses tâches, son tableau de bord et la base de
+    questions ;
     chaque page et chaque action revérifie, et relit le compte en base : un
     compte désactivé perd l&apos;accès à sa page suivante,
     sans attendre l&apos;expiration du jeton. Le studio (espace client) refuse ces
     comptes.
   - **Ce que voit un commercial** : uniquement les prospects dont il est le
     propriétaire (`crm_contacts.owner_id`) — pipeline, liste, compteurs, fiche,
-    tableau de bord.
+    tâches, tableau de bord.
     La borne est écrite une fois (`lib/crm/scope.ts`) et portée par chaque
     requête SQL, lecture comme écriture ; la fiche d&apos;un autre est
     « introuvable ». Il crée des fiches (elles lui appartiennent), les

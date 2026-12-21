@@ -1047,52 +1047,73 @@ function Process({ section, ctx }: { section: Extract<Section, { type: "process"
  * Questions fréquentes. Photo facultative : sous le titre sur ordinateur,
  * après les questions sur téléphone (un seul élément, placé par la grille).
  */
+/**
+ * Questions fréquentes. Sans photo : le titre à gauche, les questions à
+ * droite. Avec photo : le titre et les questions d'un côté, la photo de
+ * l'autre, centrée sur eux — elle reste à l'écran pendant qu'on parcourt les
+ * questions (elle suit le défilement sur grand écran), si bien qu'aucun vide
+ * ne se creuse quand la liste est plus longue qu'elle, ni quand une réponse
+ * s'ouvre. Sur téléphone, la photo est au-dessus, comme dans les autres
+ * sections.
+ */
 function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx: SectionContext }) {
   const hasPhoto = Boolean(section.imageUrl);
+  const heading = (
+    <div className="reveal">
+      <Pill>Vos questions</Pill>
+      <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="text-[var(--site-primary)]" /></h2>
+      <p className="mt-4 opacity-75">
+        Une autre question ? Le plus simple est d&apos;en parler directement.
+      </p>
+      <div className="mt-6">
+        <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
+      </div>
+    </div>
+  );
+  const questions = (
+    <div className="space-y-3">
+      {section.items.map((item, i) => (
+        <details
+          key={i}
+          style={{ transitionDelay: `${Math.min(i, 5) * 60}ms` }}
+          className="reveal group overflow-hidden rounded-[var(--r-md)] open:bg-[var(--site-surface)] open:shadow-sm"
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[var(--r-md)] bg-[var(--site-primary)] px-7 py-6 text-lg font-medium text-white transition-colors group-open:rounded-b-none group-open:bg-[var(--site-soft)] group-open:text-[var(--site-text)] hover:bg-[var(--site-primary-dark)] group-open:hover:bg-[var(--site-soft)]">
+            <span className="min-w-0">
+              <Rich text={item.question} strongClass="font-black" />
+            </span>
+            <span aria-hidden className="shrink-0 transition-transform group-open:rotate-45">
+              +
+            </span>
+          </summary>
+          <div className="px-7 py-6 text-[1.05rem] leading-relaxed opacity-80">
+            <RichBlocks text={item.answer} />
+          </div>
+        </details>
+      ))}
+    </div>
+  );
   return (
     <section id="questions" className="scroll-mt-20 py-20 lg:py-24">
-      <div
-        className={`mx-auto grid max-w-7xl gap-10 px-4 ${
-          hasPhoto ? "lg:grid-cols-2 lg:gap-x-12 lg:grid-rows-[auto_1fr]" : "lg:grid-cols-[0.75fr_1.25fr]"
-        }`}
-      >
-        <div className="reveal lg:col-start-1 lg:row-start-1">
-          <Pill>Vos questions</Pill>
-          <h2 className="mt-5 text-[clamp(1.9rem,9.6vw,2.6rem)] font-semibold leading-[1.08] sm:text-[3.4rem]"><Rich text={section.title} strongClass="text-[var(--site-primary)]" /></h2>
-          <p className="mt-4 opacity-75">
-            Une autre question ? Le plus simple est d&apos;en parler directement.
-          </p>
-          <div className="mt-6">
-            <RdvButton siteId={ctx.site.id} bookingUrl={ctx.site.bookingUrl} />
+      {hasPhoto ? (
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-10 px-4 lg:grid-cols-2 lg:gap-12">
+          {/* Photo d'abord dans la page (au-dessus sur téléphone), à droite sur grand écran. Le plus court des deux
+              blocs se centre sur l'autre : la photo sur une longue liste, le texte sur la photo */}
+          <div className="reveal lg:sticky lg:top-24 lg:order-last lg:self-center">
+            <SectionPhoto url={section.imageUrl} focus={section.imageFocus} />
+          </div>
+          {/* Moins haut que la photo (peu de questions), le texte se centre sur elle */}
+          <div className="min-w-0 lg:self-center">
+            {heading}
+            <div className="mt-10">{questions}</div>
           </div>
         </div>
-        <div className={`space-y-3 lg:col-start-2 lg:row-start-1 ${hasPhoto ? "lg:row-span-2" : ""}`}>
-          {section.items.map((item, i) => (
-            <details
-              key={i}
-              style={{ transitionDelay: `${Math.min(i, 5) * 60}ms` }}
-              className="reveal group overflow-hidden rounded-[var(--r-md)] open:bg-[var(--site-surface)] open:shadow-sm"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[var(--r-md)] bg-[var(--site-primary)] px-7 py-6 text-lg font-medium text-white transition-colors group-open:rounded-b-none group-open:bg-[var(--site-soft)] group-open:text-[var(--site-text)] hover:bg-[var(--site-primary-dark)] group-open:hover:bg-[var(--site-soft)]">
-                <span className="min-w-0">
-                  <Rich text={item.question} strongClass="font-black" />
-                </span>
-                <span aria-hidden className="shrink-0 transition-transform group-open:rotate-45">
-                  +
-                </span>
-              </summary>
-              <div className="px-7 py-6 text-[1.05rem] leading-relaxed opacity-80">
-                <RichBlocks text={item.answer} />
-              </div>
-            </details>
-          ))}
+      ) : (
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 lg:grid-cols-[0.75fr_1.25fr]">
+          {heading}
+          {questions}
         </div>
-        {hasPhoto ? (
-          <div className="reveal lg:col-start-1 lg:row-start-2">
-            <SectionPhoto url={section.imageUrl} focus={section.imageFocus} className="lg:mx-0" />
-          </div>
-        ) : null}
-      </div>
+      )}
     </section>
   );
 }
