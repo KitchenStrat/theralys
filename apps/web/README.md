@@ -23,7 +23,7 @@ statistiques).
 
 La section « Nos praticiens témoignent » (`components/testimonials.tsx` : une
 citation à la une, deux rangées d'avis qui défilent) est sur la page, entre
-la méthode et le bandeau. Ses contenus sont pour l'instant
+la visite des outils et le bandeau. Ses contenus sont pour l'instant
 **provisoires** (textes et portraits d'illustration) : tant que `PROVISIONAL`
 est vrai, la section l'indique sous son titre, pour qu'un visiteur ne les
 prenne pas pour des avis de clients.
@@ -61,11 +61,13 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
 - `components/landing.tsx` — la page (rendue par `app/page.tsx`), dans
   l'ordre : `hero`, `logos`, `solution`
   (schéma « tout au même endroit »), `tour` (visite guidée des sept outils),
-  `control` (« Vous gardez la main »), `method` (frise et semaine type),
   `testimonials`, `band`, `pricing`, `roi-calculator` (simulateur de
-  rentabilité), `faq`, `demo-form`. La section « Déjà un site ? » a été
-  retirée de la page ; la possibilité de garder son site reste dite dans la
-  visite des outils (`tools.ts`, outil « Mon site »).
+  rentabilité), `faq`, `demo-form`. Trois sections ont été retirées de la
+  page : « Déjà un site ? », « Harmony prépare. Vous décidez. » et la
+  méthode (« De la démo à votre première semaine »). La possibilité de
+  garder son site reste dite dans la visite des outils (`tools.ts`, outil
+  « Mon site »). Le haut de page ne porte plus de phrase sous son titre :
+  le titre, puis les boutons.
 - **Demander une démo** — tout bouton « démo » de la page est un lien vers
   `#demo` : `components/demo-dialog.tsx` l'intercepte et ouvre le formulaire
   dans une fenêtre (`<dialog>` natif), sans faire défiler jusqu'au bas de
@@ -77,9 +79,7 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
   `requestDemo`, puis `completeDemoRequest`). Relectures partagées et testées
   dans `packages/shared/src/demo-request.ts`.
 - `components/section-cta.tsx` — l'appel à l'action de fin de section : une
-  phrase et le bouton de démo, à la fin de `solution`, `tour`, `control` et
-  `method`. Sur téléphone, il n'y a jamais plus de quatre écrans
-  sans bouton de démo dans le contenu.
+  phrase et le bouton de démo, à la fin de `solution` et de `tour`.
 - **Estimation par e-mail** — à la fin du simulateur, « Recevoir mon
   estimation par e-mail » envoie les hypothèses et le calcul à l'adresse
   saisie (`emailEstimate`), puis inscrit une demande « simulateur » dans le
@@ -107,7 +107,7 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
 - `components/typo.ts` — `fr()` : espaces insécables de la typographie
   française, posées à l'affichage.
 - `app/globals.css` — jetons de couleur et tout le vocabulaire d'animation
-  (halos, faisceaux du schéma, barre de la visite, frise, marquee…). Le bloc
+  (halos, faisceaux du schéma, barre de la visite, marquee…). Le bloc
   `prefers-reduced-motion` de fin de fichier éteint tout ce qui bouge.
 - `assets/captures/` — captures d'écran du studio, en WebP.
 - `assets/temoignages/` — portraits d'illustration de la section des
@@ -209,7 +209,6 @@ pour un rendu naturel : des praticiens au travail, la nature au calme.
 | --- | --- | --- |
 | Haut de page (vidéo) | `public/media/hero-1080.mp4`, `hero-720.mp4` | huit plans, cinq scènes : séance en cabinet (Pexels, vidéos 4098445 et 4098435), professeure de yoga au jardin (Coverr, « communication with a yoga teacher » et « brunette woman smiling »), massage du dos (Mixkit 4744), praticienne à son bureau (Mixkit 4957 et 4937), yoga seul au soleil (Mixkit 887) |
 | Haut de page (image d'attente) | `assets/photos/hero-poster.jpg` | première image de la vidéo |
-| « Vous gardez la main » | `assets/photos/cabinet.jpg` | Pexels, photo 16269026 |
 | Bandeau avant les tarifs | `assets/photos/foret.jpg` | Pexels, photo 165812 |
 | Demande de démo | `assets/photos/montagnes.jpg` | Pexels, photo 14871684 |
 
@@ -250,7 +249,7 @@ automatique, ScrollTrigger pour tout ce qui est lié au défilement,
 - `components/motion/director.tsx` — le chef d'orchestre. Le balisage reste
   déclaratif, il met en mouvement ce que les composants marquent :
   - `[data-hero]` : **une seule séquence d'entrée** au chargement (titre mot à
-    mot, texte, anneau des outils, boutons, capture de l'espace client), puis
+    mot, anneau des outils, boutons, capture de l'espace client), puis
     le message s'estompe à mesure qu'on défile vers la capture ;
   - `[data-reveal]` : fondu et courte montée à l'entrée dans l'écran, en
     cascade pour les blocs qui entrent ensemble (`ScrollTrigger.batch`) ;
@@ -258,12 +257,10 @@ automatique, ScrollTrigger pour tout ce qui est lié au défilement,
     masque (`components/kinetic.tsx`) ;
   - `[data-hub]` : les liaisons du schéma se tracent depuis Harmony, puis
     chaque outil se pose au bout de la sienne ;
-  - `[data-week]` : la semaine type se remplit jour après jour ;
   - `a[href^="#"]` : défilement en douceur vers la section (ScrollToPlugin).
     Pas de `scroll-behavior: smooth` en CSS : il gêne ScrollTrigger.
 - Liés au défilement (`scrub`) : la capture qui se redresse
-  (`scroll-tilt.tsx`), le trait de la frise (`timeline.tsx`), la barre de
-  lecture (`scroll-progress.tsx`).
+  (`scroll-tilt.tsx`), la barre de lecture (`scroll-progress.tsx`).
 - `count-to.tsx` : les prix filent vers leur nouvelle valeur ; `pricing.tsx` :
   la coche et le bandeau « Votre sélection » accusent réception d'un choix.
 - `tool-orbit.tsx` — **l'anneau des outils** du haut de page, façon Saturne,

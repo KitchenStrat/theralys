@@ -19,7 +19,6 @@ import {
 } from "@theralys/db";
 import { Band } from "./band";
 import { BillingPeriodProvider } from "./billing-period";
-import { Control } from "./control";
 import { DemoDialog } from "./demo-dialog";
 import { DemoForm } from "./demo-form";
 import { Faq } from "./faq";
@@ -27,7 +26,6 @@ import { Footer } from "./footer";
 import { Header } from "./header";
 import { Hero } from "./hero";
 import { Logos } from "./logos";
-import { Method } from "./method";
 import { Pricing, type FormulaCard, type FormulaFeature, type PlanPeriod } from "./pricing";
 import { MotionDirector } from "./motion/director";
 import { RoiCalculator } from "./roi-calculator";
@@ -118,8 +116,6 @@ export function Landing({ estimateByEmail = false }: { /** L'estimation du simul
         <Logos />
         <Solution />
         <Tour />
-        <Control />
-        <Method />
         <Testimonials />
         <Band />
         <BillingPeriodProvider>

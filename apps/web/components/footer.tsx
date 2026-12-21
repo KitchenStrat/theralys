@@ -10,7 +10,6 @@ type FooterLink = { href: string; label: string };
 const NAVIGATION: FooterLink[] = [
   { href: "#solution", label: "La solution" },
   { href: "#outils", label: "Les sept outils" },
-  { href: "#methode", label: "La méthode" },
   { href: "#tarifs", label: "Tarifs" },
   { href: "#simulateur", label: "Simulateur de rentabilité" },
   { href: "#faq", label: "Questions fréquentes" },

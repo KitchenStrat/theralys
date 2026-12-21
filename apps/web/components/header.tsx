@@ -8,7 +8,6 @@ import { Brand } from "./brand";
 const LINKS = [
   { href: "#solution", label: "La solution" },
   { href: "#outils", label: "Les outils" },
-  { href: "#methode", label: "Méthode" },
   { href: "#tarifs", label: "Tarifs" },
   { href: "#faq", label: "Questions" },
 ];

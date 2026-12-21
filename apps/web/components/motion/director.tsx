@@ -13,8 +13,8 @@ import { DURATION, EASE, MEDIA, ScrollTrigger, gsap, useGSAP } from "./gsap";
  *   [data-reveal="kinetic"]   titre dont les mots montent de derrière un
  *                             masque, l'un après l'autre (cf. `Kinetic`)
  *   [data-hero]               haut de page : une seule séquence d'entrée,
- *                             jouée au chargement (titre, texte, anneau des
- *                             outils, boutons, capture de l'espace client)
+ *                             jouée au chargement (titre, anneau des outils,
+ *                             boutons, capture de l'espace client)
  *   [data-hub]                schéma « tout au même endroit » : les liaisons
  *                             se tracent depuis Harmony, chaque outil se pose
  *                             au bout de la sienne, puis le schéma vit tant
@@ -22,8 +22,6 @@ import { DURATION, EASE, MEDIA, ScrollTrigger, gsap, useGSAP } from "./gsap";
  *                             vers chaque outil à tour de rôle (les orbites,
  *                             les ondes du cœur et le flottement des outils
  *                             sont dans la feuille de style, sous `data-live`)
- *   [data-week]               semaine type : les contenus arrivent jour
- *                             après jour
  *   a[href^="#"]              lien interne : la page défile en douceur jusqu'à
  *                             la section (ScrollToPlugin), l'adresse et le
  *                             focus suivent
@@ -81,7 +79,6 @@ export function MotionDirector() {
         land(gsap.utils.toArray<HTMLElement>("[data-reveal]", hero));
         if (title) intro.add(riseWords(title), 0);
         intro
-          .fromTo(pick("lead"), { opacity: 0, y: 20 }, { opacity: 1, y: 0, clearProps: CLEAR }, 0.35)
           .fromTo(pick("orbit"), { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: DURATION.scene, clearProps: CLEAR }, 0.5)
           .fromTo(pick("actions"), { opacity: 0, y: 16 }, { opacity: 1, y: 0, stagger: 0.08, clearProps: CLEAR }, 0.7)
           .fromTo(pick("shot"), { opacity: 0, y: 64 }, { opacity: 1, y: 0, duration: DURATION.scene, clearProps: CLEAR }, 0.75)
@@ -190,15 +187,6 @@ export function MotionDirector() {
           lines.forEach((line) => line.removeAttribute("data-on"));
           delete hub.dataset.live;
         });
-      }
-
-      // ── Semaine type : les contenus arrivent jour après jour ──────────────
-      for (const week of gsap.utils.toArray<HTMLElement>("[data-week]")) {
-        gsap.fromTo(
-          week.querySelectorAll(".week-item"),
-          { opacity: 0, x: -12 },
-          { opacity: 1, x: 0, duration: 0.5, stagger: 0.12, clearProps: CLEAR, scrollTrigger: { trigger: week, start: "top 70%", once: true } },
-        );
       }
 
       return () => cleanups.forEach((cleanup) => cleanup());

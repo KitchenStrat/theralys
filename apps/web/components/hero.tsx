@@ -28,15 +28,6 @@ export function Hero() {
             Plus de patients grâce à Google, sans y passer vos soirées
           </Kinetic>
         </h1>
-        <p
-          data-reveal
-          data-intro="lead"
-          className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-white/90 md:text-xl"
-        >
-          Site internet, blog, fiche Google, réseaux sociaux, publicité&nbsp;: Harmony{" "}
-          <strong className="font-semibold text-white">s&apos;occupe de toute votre présence en ligne</strong> et vous montre ce
-          qu&apos;elle vous rapporte. Vous restez concentré sur vos patients.
-        </p>
       </div>
 
       <div className="relative mx-auto max-w-4xl px-5 text-center">
