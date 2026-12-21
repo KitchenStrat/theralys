@@ -23,7 +23,7 @@ statistiques).
 
 La section « Nos praticiens témoignent » (`components/testimonials.tsx` : une
 citation à la une, deux rangées d'avis qui défilent) est sur la page, entre
-« Déjà un site ? » et le bandeau. Ses contenus sont pour l'instant
+la méthode et le bandeau. Ses contenus sont pour l'instant
 **provisoires** (textes et portraits d'illustration) : tant que `PROVISIONAL`
 est vrai, la section l'indique sous son titre, pour qu'un visiteur ne les
 prenne pas pour des avis de clients.
@@ -62,8 +62,10 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
   l'ordre : `hero`, `logos`, `solution`
   (schéma « tout au même endroit »), `tour` (visite guidée des sept outils),
   `control` (« Vous gardez la main »), `method` (frise et semaine type),
-  `own-site` (« Déjà un site ? »), `testimonials`, `band`, `pricing`, `roi-calculator`
-  (simulateur de rentabilité), `faq`, `demo-form`.
+  `testimonials`, `band`, `pricing`, `roi-calculator` (simulateur de
+  rentabilité), `faq`, `demo-form`. La section « Déjà un site ? » a été
+  retirée de la page ; la possibilité de garder son site reste dite dans la
+  visite des outils (`tools.ts`, outil « Mon site »).
 - **Demander une démo** — tout bouton « démo » de la page est un lien vers
   `#demo` : `components/demo-dialog.tsx` l'intercepte et ouvre le formulaire
   dans une fenêtre (`<dialog>` natif), sans faire défiler jusqu'au bas de
@@ -75,8 +77,8 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
   `requestDemo`, puis `completeDemoRequest`). Relectures partagées et testées
   dans `packages/shared/src/demo-request.ts`.
 - `components/section-cta.tsx` — l'appel à l'action de fin de section : une
-  phrase et le bouton de démo, à la fin de `solution`, `tour`, `control`,
-  `method` et `own-site`. Sur téléphone, il n'y a jamais plus de quatre écrans
+  phrase et le bouton de démo, à la fin de `solution`, `tour`, `control` et
+  `method`. Sur téléphone, il n'y a jamais plus de quatre écrans
   sans bouton de démo dans le contenu.
 - **Estimation par e-mail** — à la fin du simulateur, « Recevoir mon
   estimation par e-mail » envoie les hypothèses et le calcul à l'adresse
@@ -172,8 +174,7 @@ Les images de `assets/captures/` sont prises sur le studio local, compte de
 démonstration, en mode production :
 
 - ordinateur : fenêtre de 1280 × 800, densité 2 (fichiers `accueil`, `site`,
-  `blog`, `reseaux`, `fiche-google`, `google-ads`, `meta-ads`,
-  `site-existant`) ;
+  `blog`, `reseaux`, `fiche-google`, `google-ads`, `meta-ads`) ;
 - téléphone : 390 × 844, densité 2 (fichiers `m-*` ; `m-site-public` est le
   site du praticien lui-même, pas le studio) ;
 - morceaux d'écran : `detail-*` (une carte du studio) et `visuel-*` (un visuel

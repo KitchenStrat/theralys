@@ -11,7 +11,6 @@ const NAVIGATION: FooterLink[] = [
   { href: "#solution", label: "La solution" },
   { href: "#outils", label: "Les sept outils" },
   { href: "#methode", label: "La méthode" },
-  { href: "#deja-un-site", label: "Vous avez déjà un site" },
   { href: "#tarifs", label: "Tarifs" },
   { href: "#simulateur", label: "Simulateur de rentabilité" },
   { href: "#faq", label: "Questions fréquentes" },

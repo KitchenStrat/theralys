@@ -28,7 +28,6 @@ import { Header } from "./header";
 import { Hero } from "./hero";
 import { Logos } from "./logos";
 import { Method } from "./method";
-import { OwnSite } from "./own-site";
 import { Pricing, type FormulaCard, type FormulaFeature, type PlanPeriod } from "./pricing";
 import { MotionDirector } from "./motion/director";
 import { RoiCalculator } from "./roi-calculator";
@@ -121,7 +120,6 @@ export function Landing({ estimateByEmail = false }: { /** L'estimation du simul
         <Tour />
         <Control />
         <Method />
-        <OwnSite />
         <Testimonials />
         <Band />
         <BillingPeriodProvider>
