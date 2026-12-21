@@ -198,6 +198,17 @@
     flex: 0 1 auto;
   }
 }
+/* Photo qui suit la lecture (« À propos » déroulé, questions fréquentes) : elle
+   reste sous l'en-tête pendant qu'on fait défiler le texte voisin — seulement
+   quand elle tient entière à l'écran. Sur un écran moins haut qu'elle (photo
+   de 590 px jusqu'à 1 279 px de large, de 750 px au-delà), elle garde sa
+   place : collée, son bas resterait hors de l'écran. */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 720px), (min-width: 1280px) and (min-height: 880px) {
+  .hy-follow {
+    position: sticky;
+    top: 6rem;
+  }
+}
 /* Section dont un élément suit le défilement (`position: sticky`) : elle rogne
    ce qui dépasse sans devenir une zone de défilement, ce que ferait
    `overflow: hidden`. Les navigateurs sans `overflow: clip` gardent `hidden`. */

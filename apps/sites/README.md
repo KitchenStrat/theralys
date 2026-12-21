@@ -28,7 +28,9 @@ sections stockées en base.
   sans photo, le même cadre en dégradé. Dans « À propos », la photo et le
   texte forment un bloc de même hauteur (`folded-text.tsx`, `.hy-fold` dans
   `globals.css`) : le texte se replie à la hauteur de la photo et se déroule
-  avec « Lire la suite » ; déroulé, la photo suit la lecture sur ordinateur.
+  avec « Lire la suite » ; déroulé, la photo suit la lecture sur ordinateur
+  (`.hy-follow` : seulement quand elle tient entière à l'écran sous
+  l'en-tête ; sur un écran moins haut qu'elle, elle garde sa place).
   Le calage est fait par la mise en page, sans mesure ni saut à l'affichage ;
   sur téléphone, le texte se replie à hauteur fixe. Un texte court ne montre
   aucun bouton ; tout le texte reste dans la page (référencement, lecteurs
@@ -36,8 +38,9 @@ sections stockées en base.
   remboursement) restent visibles sous le bloc, sur toute la largeur.
   « Questions fréquentes » avec photo : le titre et les questions d'un côté,
   la photo de l'autre ; le plus court des deux blocs se centre sur l'autre,
-  et la photo suit la lecture des questions sur ordinateur, si bien qu'aucun
-  vide ne se creuse quand une réponse s'ouvre. Sans photo : le titre à
+  et la photo suit la lecture des questions sur ordinateur (même règle),
+  si bien qu'aucun vide ne se creuse quand une réponse s'ouvre. Sans photo :
+  le titre à
   gauche, les questions à droite. Un site créé depuis l'admin reçoit une
   photo pour cette section (`apps/admin/lib/generation.ts`), comme pour
   l'accueil, « À propos » et la projection.

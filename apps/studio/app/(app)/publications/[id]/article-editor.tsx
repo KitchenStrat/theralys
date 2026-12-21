@@ -14,6 +14,10 @@ import {
   EyeOff,
   FileText,
   Globe,
+  Heading2,
+  Heading3,
+  Italic,
+  Quote,
   ImageOff,
   Save,
   Send,
@@ -30,6 +34,8 @@ import {
   updateArticle,
   withdrawArticle,
 } from "../../actions";
+import { ToolRef } from "@/app/(editor)/editor/editor-ui";
+import { FormattingHelp, RichField } from "@/app/(editor)/editor/rich-text";
 import { ArticleExportMessage, useArticleExport } from "../article-export";
 import { ArticleStatusPill } from "../article-status";
 
@@ -213,14 +219,24 @@ export function ArticleEditor({
               </div>
               <FieldHint>Utilisez votre propre photo ou laissez l&apos;IA illustrer l&apos;article.</FieldHint>
             </div>
-            <div>
-              <Label htmlFor="content">Texte de l&apos;article</Label>
-              <textarea id="content" value={content} onChange={(e) => setContent(e.target.value)} rows={18} className={TEXTAREA} />
-              <FieldHint>
-                Mise en forme : « ## » devant un intertitre, « - » devant chaque ligne d&apos;une liste, deux astérisques de
-                chaque côté d&apos;un mot pour le mettre en gras.
-              </FieldHint>
-            </div>
+            {/* Le même champ que l'éditeur du site : ce qui s'affiche est ce qui paraîtra, sans marqueur à taper */}
+            <RichField
+              label="Texte de l'article"
+              labelClassName="block text-sm font-medium text-ink-700"
+              multiline
+              headings
+              article
+              minHeight="min-h-96 max-h-[70vh] overflow-y-auto text-base/7!"
+              value={content}
+              onChange={setContent}
+              hint={
+                <>
+                  <ToolRef icon={Heading2}>Titre</ToolRef> et <ToolRef icon={Heading3}>Sous-titre</ToolRef> transforment la ligne
+                  en intertitre, <ToolRef icon={Quote}>Citation</ToolRef> en citation ; <ToolRef icon={Italic}>Italique</ToolRef>{" "}
+                  (Ctrl+I) s&apos;applique à la sélection. <FormattingHelp />
+                </>
+              }
+            />
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-ds-ink-200 pt-5">

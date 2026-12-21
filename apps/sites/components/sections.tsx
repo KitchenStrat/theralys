@@ -836,7 +836,7 @@ function About({ section, ctx }: { section: Extract<Section, { type: "about" }>;
   const cards = section.infoCards ?? [];
   const likelyLong = section.paragraphs.join(" ").length > ABOUT_FOLD_CHARS;
   // La photo garde sa place en haut de la colonne et suit la lecture quand le texte est déroulé
-  const photoCell = "reveal lg:sticky lg:top-24 lg:self-start";
+  const photoCell = "reveal hy-follow lg:self-start";
   return (
     <section id="a-propos" className="hy-clip wave-bg relative scroll-mt-20 overflow-hidden py-12 lg:py-24">
       <div
@@ -1099,7 +1099,7 @@ function Faq({ section, ctx }: { section: Extract<Section, { type: "faq" }>; ctx
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-10 px-4 lg:grid-cols-2 lg:gap-12">
           {/* Photo d'abord dans la page (au-dessus sur téléphone), à droite sur grand écran. Le plus court des deux
               blocs se centre sur l'autre : la photo sur une longue liste, le texte sur la photo */}
-          <div className="reveal lg:sticky lg:top-24 lg:order-last lg:self-center">
+          <div className="reveal hy-follow lg:order-last lg:self-center">
             <SectionPhoto url={section.imageUrl} focus={section.imageFocus} />
           </div>
           {/* Moins haut que la photo (peu de questions), le texte se centre sur elle */}

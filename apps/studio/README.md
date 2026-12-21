@@ -13,9 +13,19 @@ fiche Google, Google Ads, Meta Ads, académie et éditeur de site (WYSIWYG).
   `google-visibility-card.tsx`) vit en tête de l'onglet Visibilité de Fiche
   Google.
 - `app/(editor)/editor/` — éditeur plein écran du site (voir « Éditeur de
-  site » ci-dessous ; `section-fields.tsx` contient le champ Paragraphe
-  WYSIWYG : gras réel via Ctrl+B, lignes ✅, sérialisé vers le format
-  `**gras**` stocké).
+  site » ci-dessous). `rich-text.tsx` est le champ de texte riche du studio :
+  ce qui s'affiche est ce qui paraîtra (vrai gras via Ctrl+B, vrais liens,
+  listes, lignes ✅, titres), sans marqueur visible, et le texte reste stocké
+  dans le format léger que le site sait rendre (`**gras**`,
+  `[lien](adresse)`, « - … », « 1. … », « ## … »). Il sert aux champs de
+  l'éditeur du site (`section-fields.tsx`) et au **texte d'un article du
+  blog** (`app/(app)/publications/[id]/article-editor.tsx`, mode `article`) :
+  mêmes boutons — gras, coche, lien, puces, numéros —, plus ce qu'un article
+  contient : titre (« ## »), sous-titre (« ### »), italique, citation
+  (« > »). Un article ouvert puis enregistré sans modification garde le même
+  rendu ; une liste ou une citation suivie d'une ligne de texte en est
+  séparée par une ligne vide à l'enregistrement, pour que le site ne les
+  recolle pas. Le collage arrive en texte brut.
 - `app/login/` — authentification par session (cookie signé, `lib/auth.ts`).
 - `middleware.ts` — protège toutes les routes hors login.
 
