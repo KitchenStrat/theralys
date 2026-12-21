@@ -24,6 +24,23 @@
   --r-arch: 9rem;
 }
 
+/*
+ * Grand écran (à partir de 1 536 px de large) : la page s'élargit à 1 536 px au
+ * lieu de 1 280, pour occuper l'écran comme elle occupe l'aperçu de l'éditeur
+ * (rendu à 1 280 px, sans marges). En deçà, rien ne change.
+ *
+ * `--hy-photo` : largeur du cadre photo commun à toutes les sections sur ces
+ * écrans. Elle suit la hauteur de la fenêtre (cadre 4/5, 10 rem réservés à
+ * l'en-tête et aux marges) : la photo tient en entier sur le premier écran,
+ * de 480 × 600 px sur un écran bas à 672 × 840 px sur un écran haut.
+ */
+@media (min-width: 96rem) {
+  :root {
+    --container-7xl: 96rem;
+    --hy-photo: clamp(30rem, calc((100svh - 10rem) * 0.8), 42rem);
+  }
+}
+
 /* Ambiance « structuré » : fine trame de lignes droites à la place des vagues */
 [data-ambiance="structure"] .wave-bg {
   background-image: repeating-linear-gradient(
@@ -201,9 +218,10 @@
 /* Photo qui suit la lecture (« À propos » déroulé, questions fréquentes) : elle
    reste sous l'en-tête pendant qu'on fait défiler le texte voisin — seulement
    quand elle tient entière à l'écran. Sur un écran moins haut qu'elle (photo
-   de 590 px jusqu'à 1 279 px de large, de 750 px au-delà), elle garde sa
-   place : collée, son bas resterait hors de l'écran. */
-@media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 720px), (min-width: 1280px) and (min-height: 880px) {
+   de 590 px jusqu'à 1 279 px de large, de 750 px jusqu'à 1 535 px), elle garde
+   sa place : collée, son bas resterait hors de l'écran. Sur grand écran, la
+   photo se règle elle-même sur la hauteur disponible (cf. `--hy-photo`). */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (min-height: 720px), (min-width: 1280px) and (max-width: 1535.98px) and (min-height: 880px), (min-width: 1536px) and (min-height: 720px) {
   .hy-follow {
     position: sticky;
     top: 6rem;

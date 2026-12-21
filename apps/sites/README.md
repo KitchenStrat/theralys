@@ -25,7 +25,13 @@ sections stockées en base.
   toutes par `SectionPhoto` : un cadre portrait 4:5 dont la taille ne dépend
   que de l'écran — la moitié de la page sur ordinateur (jusqu'à 600 × 750 px),
   jamais la hauteur du texte —, aux bords fondus dans le fond (`.photo-fade`) ;
-  sans photo, le même cadre en dégradé. Dans « À propos », la photo et le
+  sans photo, le même cadre en dégradé. **Grand écran** (à partir de
+  1 536 px de large) : la page passe de 1 280 à 1 536 px de large
+  (`--container-7xl` redéfini dans `globals.css`), pour occuper l'écran
+  comme elle occupe l'aperçu de l'éditeur, rendu à 1 280 px ; le cadre photo
+  y suit la hauteur de la fenêtre (`--hy-photo`, de 480 × 600 à 672 × 840 px)
+  pour que le premier écran — photo, titre, texte, boutons — tienne sans
+  défiler. En deçà de 1 536 px, la mise en page est celle de l'éditeur. Dans « À propos », la photo et le
   texte forment un bloc de même hauteur (`folded-text.tsx`, `.hy-fold` dans
   `globals.css`) : le texte se replie à la hauteur de la photo et se déroule
   avec « Lire la suite » ; déroulé, la photo suit la lecture sur ordinateur

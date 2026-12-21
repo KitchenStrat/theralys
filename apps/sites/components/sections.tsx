@@ -233,9 +233,12 @@ function DotsRow({ className = "" }: { className?: string }) {
  * Largeur du cadre photo, la même dans toutes les sections : elle ne dépend
  * que de l'écran, jamais du texte voisin. Sur ordinateur, la photo prend la
  * moitié de la page (jusqu'à 600 × 750 px) ; sur téléphone, l'essentiel de la
- * largeur de l'écran.
+ * largeur de l'écran. Sur grand écran (page élargie), sa taille suit la
+ * hauteur de la fenêtre pour tenir en entier à l'écran (`--hy-photo`, dans
+ * `globals.css`).
  */
-const PHOTO_FRAME = "relative mx-auto aspect-[4/5] w-full max-w-[20rem] sm:max-w-[26rem] lg:max-w-[38rem]";
+const PHOTO_FRAME =
+  "relative mx-auto aspect-[4/5] w-full max-w-[20rem] sm:max-w-[26rem] lg:max-w-[38rem] 2xl:max-w-[var(--hy-photo)]";
 
 /**
  * Photo de section : un seul cadre partout (accueil, projection, à propos,
@@ -572,10 +575,10 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
   const content = (
     <>
       {section.badge ? <Pill>{section.badge}</Pill> : null}
-      <h1 className="mt-6 text-[clamp(2rem,10.5vw,2.75rem)] font-semibold leading-[1.06] text-[var(--site-primary-dark)] sm:text-[4.3rem]">
+      <h1 className="mt-6 text-[clamp(2rem,10.5vw,2.75rem)] font-semibold leading-[1.06] text-[var(--site-primary-dark)] sm:text-[3.75rem]">
         <Rich text={section.title} strongClass="text-[var(--site-primary)]" />
       </h1>
-      <div className="mt-7 max-w-xl space-y-4 text-xl opacity-85">
+      <div className="mt-7 max-w-xl space-y-4 text-xl opacity-85 2xl:max-w-2xl">
         {section.paragraphs.map((p, i) => (
           <div key={i}>
             <RichBlocks text={p} />
@@ -598,7 +601,8 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
   // les badges chiffrés et passe après le texte.
   const badge = "hy-rise absolute max-w-[15rem]";
   const photo = (
-    <SectionPhoto url={section.imageUrl} focus={section.imageFocus} animated>
+    // Grand écran : sur une fenêtre basse, où le texte est plus haut que la photo, celle-ci reste en haut, entière à l'écran
+    <SectionPhoto url={section.imageUrl} focus={section.imageFocus} animated className="2xl:self-start">
       {stats[0] ? (
         <div className={`${badge} left-2 top-8 sm:left-6 sm:top-10`}>
           <StatBadge stat={stats[0]} />
@@ -629,7 +633,7 @@ function Hero({ section, ctx }: { section: Extract<Section, { type: "hero" }>; c
         }}
       />
       <div
-        className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-6 lg:grid-cols-2 lg:gap-12 lg:py-16"
+        className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-6 lg:grid-cols-2 lg:gap-12 lg:py-16 2xl:gap-16 2xl:py-10"
       >
         {hasPhoto ? photo : null}
         <div className="hy-rise min-w-0">{content}</div>
