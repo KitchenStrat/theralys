@@ -104,10 +104,18 @@ describe("DataForSeoProvider — requêtes", () => {
   });
 
   it("fiche d'un résultat Maps : adresse et photo facultatives, la photo seulement si elle est hébergée par Google", async () => {
-    const items = [mapsItem(1), mapsItem(2, { address: "  ", main_image: "https://evil.example/photo.jpg" }), mapsItem(3, { main_image: "javascript:alert(1)" })];
+    const streetView = "https://streetviewpixels-pa.googleapis.com/v1/thumbnail?panoid=abc&w=408&h=240";
+    const items = [
+      mapsItem(1),
+      mapsItem(2, { address: "  ", main_image: "https://evil.example/photo.jpg" }),
+      mapsItem(3, { main_image: "javascript:alert(1)" }),
+      // Fiche sans photo à elle : Google Maps montre une vignette Street View
+      mapsItem(4, { main_image: streetView }),
+      mapsItem(5, { main_image: "https://storage.googleapis.com/seau/photo.jpg" }),
+    ];
     const { impl } = stubFetch(() => jsonResponse(dfs({ cost: 0.002, result: [{ items }] })));
     const { data } = await new DataForSeoProvider(LOGIN, PASSWORD, impl).mapsSearch([{ keyword: "x", point: { lat: 1, lng: 2 }, zoom: 14 }]);
-    expect(data[0]!.map((l) => [l.address, l.image])).toEqual([[null, null], [null, null], [null, null]]);
+    expect(data[0]!.map((l) => [l.address, l.image])).toEqual([[null, null], [null, null], [null, null], [null, streetView], [null, null]]);
   });
 
   it("grille de 49 points : 49 appels, concurrence bornée, résultats dans l'ordre, coût = somme des tasks[].cost", async () => {

@@ -226,9 +226,16 @@ mot-clé, avis avec réponses proposées et posts Google — en lecture seule
     la 20e place), cabinet cerné de sombre.
   - **Concurrents** : toutes les fiches rencontrées dans les 20 premières de
     chaque emplacement, de la mieux placée à la moins bien placée
-    (`rankCompetitors`, au plus 50, avec adresse et photo quand Google les
-    renvoie). L'audit ne compare toujours la fiche qu'à celles du podium
-    (`podiumCompetitors`).
+    (`rankCompetitors`, au plus 50, avec leur adresse et leur photo Google :
+    le champ `main_image` des résultats Maps, vignette Street View comprise
+    pour une fiche sans photo à elle). L'audit ne compare toujours la fiche
+    qu'à celles du podium (`podiumCompetitors`). Une analyse d'avant la
+    nouvelle carte ne porte ni photo ni adresse : l'écran le dit et propose
+    de la relancer.
+  - **Photo de votre fiche** : celle vue dans le relevé (`summary.image`),
+    sinon celle de la dernière lecture de la fiche, sinon celle de la fiche
+    reliée (`prospects.google_photo_url`, la même que sur le site public). Si
+    l'une ne se charge pas, la suivante prend le relais (`ListingPhoto`).
   - **Difficulté de la zone** (`zoneDifficulty`) : médiane du nombre d'avis des
     fiches des 3 premières places, pondérée par les emplacements où elles s'y
     trouvent — faible sous 20, moyenne de 20 à 59, élevée à partir de 60. Le

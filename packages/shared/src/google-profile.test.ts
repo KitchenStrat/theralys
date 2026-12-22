@@ -14,6 +14,7 @@ import {
   htmlToPlainText,
   isMockPlaceId,
   isDistinctiveTitle,
+  ownListingImage,
   podiumCompetitors,
   rankCompetitors,
   rankTone,
@@ -162,6 +163,18 @@ describe("concurrents", () => {
     const full = { ...listing(1, "A", "a", 40), address: "3 rue Haute, 81000 Albi", image: "https://lh5.googleusercontent.com/p/x" };
     const [a] = rankCompetitors([[bare, { ...bare, rank: 5 }], [full]], {});
     expect(a).toMatchObject({ address: "3 rue Haute, 81000 Albi", image: "https://lh5.googleusercontent.com/p/x", found: 2, meanRank: 1.5 });
+  });
+
+  it("photo de la fiche du cabinet : la première rencontrée là où elle apparaît dans le relevé", () => {
+    const own = { cid: "own" };
+    const photo = "https://lh5.googleusercontent.com/p/ma-fiche";
+    const without = [listing(1, "A", "a"), listing(2, "Moi", "own")];
+    const withPhoto = [listing(1, "A", "a"), { ...listing(4, "Moi", "own"), image: photo }];
+    expect(ownListingImage([without, null, withPhoto], own)).toBe(photo);
+    // La photo d'un concurrent n'est jamais prise pour celle du cabinet
+    expect(ownListingImage([[{ ...listing(1, "A", "a"), image: "https://lh5.googleusercontent.com/p/autre" }, listing(2, "Moi", "own")]], own)).toBeNull();
+    expect(ownListingImage([[listing(1, "A", "a")], null], own)).toBeNull();
+    expect(ownListingImage([], own)).toBeNull();
   });
 
   it("podium : seules les fiches qui tiennent une des 3 premières places, les plus présentes d'abord", () => {

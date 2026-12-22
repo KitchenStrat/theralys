@@ -387,6 +387,11 @@ type DfsReviewsResult = {
 
 /** Hôtes Google autorisés pour les images et liens d'avis renvoyés par l'API (sous-domaines compris). */
 const GOOGLE_URL_HOSTS = ["googleusercontent.com", "ggpht.com", "google.com", "gstatic.com"] as const;
+/**
+ * Hôtes des photos de fiche : ceux de Google, et celui des vignettes Street
+ * View — ce que Google Maps montre pour une fiche sans photo à elle.
+ */
+const GOOGLE_IMAGE_HOSTS = [...GOOGLE_URL_HOSTS, "streetviewpixels-pa.googleapis.com"] as const;
 
 /**
  * URL absolue en `http:`/`https:` seulement (jamais `javascript:` ni `data:`),
@@ -494,7 +499,7 @@ export function normalizeMapsItems(items: DfsMapsItem[], depth: number): GoogleM
       isClaimed: typeof item.is_claimed === "boolean" ? item.is_claimed : null,
       address: textOrNull(item.address),
       // Photo principale : adresses hébergées par Google seulement (rendue telle quelle par le studio)
-      image: httpUrlOrNull(item.main_image, GOOGLE_URL_HOSTS),
+      image: httpUrlOrNull(item.main_image, GOOGLE_IMAGE_HOSTS),
     }))
     .sort((a, b) => a.rank - b.rank)
     .slice(0, depth);
@@ -542,7 +547,7 @@ export function snapshotFromBusinessItem(item: DfsBusinessItem, fetchedAt: Date)
     hours: hours && Object.keys(hours).length > 0 ? hours : null,
     attributes,
     bookOnlineUrl: httpUrlOrNull(item.book_online_url),
-    mainImage: httpUrlOrNull(item.main_image, GOOGLE_URL_HOSTS),
+    mainImage: httpUrlOrNull(item.main_image, GOOGLE_IMAGE_HOSTS),
     location: lat !== null && lng !== null ? { lat, lng } : null,
   };
 }

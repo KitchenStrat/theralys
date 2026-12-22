@@ -9,17 +9,32 @@ import { isMockPlaceId, type GoogleCompetitor, type GoogleZoneLevel } from "@the
 
 /** Hôtes d'images Google acceptés (et leurs sous-domaines). */
 const IMAGE_HOSTS = ["googleusercontent.com", "ggpht.com", "gstatic.com", "google.com"] as const;
+/** Vignettes Street View : ce que Google Maps montre pour une fiche sans photo à elle (cet hôte précis, pas ses voisins). */
+const STREET_VIEW_HOST = "streetviewpixels-pa.googleapis.com";
+/** Image embarquée (fiche de démonstration) : une image seulement, jamais un autre type de document. */
+const EMBEDDED_IMAGE = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml)[;,]/i;
 
-/** Photo d'une fiche : une adresse HTTPS hébergée par Google, sinon null (jamais une autre origine). */
+/**
+ * Photo d'une fiche : une adresse HTTPS hébergée par Google (ou l'image
+ * embarquée d'une fiche de démonstration), sinon null — jamais une autre
+ * origine.
+ */
 export function safeGoogleImage(url: string | null | undefined): string | null {
   if (!url) return null;
+  if (EMBEDDED_IMAGE.test(url)) return url;
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
-    return parsed.protocol === "https:" && IMAGE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`)) ? parsed.toString() : null;
+    const google = host === STREET_VIEW_HOST || IMAGE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+    return parsed.protocol === "https:" && google ? parsed.toString() : null;
   } catch {
     return null;
   }
+}
+
+/** Les photos utilisables parmi plusieurs sources, dans l'ordre donné et sans doublon. */
+export function googleImages(sources: readonly (string | null | undefined)[]): string[] {
+  return [...new Set(sources.map(safeGoogleImage).filter((url): url is string => url !== null))];
 }
 
 /**

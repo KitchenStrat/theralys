@@ -1,12 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { GoogleCompetitor } from "@theralys/shared";
-import { competitorStanding, googleListingUrl, oneDecimal, placesLabel, safeGoogleImage } from "./listing";
+import { competitorStanding, googleImages, googleListingUrl, oneDecimal, placesLabel, safeGoogleImage } from "./listing";
 
 describe("safeGoogleImage", () => {
   it("garde une photo HTTPS hébergée par Google", () => {
     expect(safeGoogleImage("https://lh5.googleusercontent.com/p/AF1Qip=w408-h306")).toBe("https://lh5.googleusercontent.com/p/AF1Qip=w408-h306");
-    expect(safeGoogleImage("https://streetviewpixels-pa.googleapis.com/x")).toBeNull();
     expect(safeGoogleImage("https://lh3.ggpht.com/p/abc")).toBe("https://lh3.ggpht.com/p/abc");
+    expect(safeGoogleImage("https://lh3.googleusercontent.com/place-photos/AJnk2c=s1600-w400")).toBe("https://lh3.googleusercontent.com/place-photos/AJnk2c=s1600-w400");
+  });
+
+  it("garde la vignette Street View d'une fiche sans photo à elle (cet hôte précis seulement)", () => {
+    const thumbnail = "https://streetviewpixels-pa.googleapis.com/v1/thumbnail?panoid=abc&w=408&h=240";
+    expect(safeGoogleImage(thumbnail)).toBe(thumbnail);
+    expect(safeGoogleImage("https://autre.googleapis.com/v1/thumbnail?panoid=abc")).toBeNull();
+    expect(safeGoogleImage("https://storage.googleapis.com/seau/photo.jpg")).toBeNull();
+  });
+
+  it("garde l'image embarquée d'une fiche de démonstration, jamais un autre document embarqué", () => {
+    const svg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>";
+    expect(safeGoogleImage(svg)).toBe(svg);
+    expect(safeGoogleImage("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
+    expect(safeGoogleImage("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeGoogleImage("data:application/pdf;base64,AAAA")).toBeNull();
+  });
+
+  it("plusieurs sources : les photos utilisables, dans l'ordre, sans doublon", () => {
+    const a = "https://lh5.googleusercontent.com/p/a";
+    const b = "https://lh3.googleusercontent.com/place-photos/b";
+    expect(googleImages([undefined, a, null, "https://evil.example/x.jpg", b, a])).toEqual([a, b]);
+    expect(googleImages([null, undefined])).toEqual([]);
   });
 
   it("écarte toute autre origine, le HTTP simple et les adresses invalides", () => {

@@ -82,6 +82,8 @@ export type GoogleLinkedProfile = {
   address: string | null;
   rating: number | null;
   reviewCount: number | null;
+  /** Photo principale de la fiche (celle qu'affiche aussi le site public) */
+  photoUrl: string | null;
 };
 
 export type GoogleProfileData = {
@@ -126,6 +128,7 @@ export function linkedProfileOf(
     address: prospect.googleAddress,
     rating: prospect.googleRating,
     reviewCount: prospect.googleReviewCount,
+    photoUrl: prospect.googlePhotoUrl ?? null,
   };
 }
 

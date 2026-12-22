@@ -188,6 +188,8 @@ export type GoogleScanSummary = {
   visibility: number;
   /** Points de grille en échec (requête fournisseur sans réponse), absent si aucun */
   missing?: number;
+  /** Photo principale de la fiche du cabinet, telle que Google Maps l'affiche dans ce relevé (adresse hébergée par Google) */
+  image?: string;
 };
 
 /** Résumé d'un relevé sur les points connus ; les points `missing` sont comptés à part. */
@@ -317,6 +319,23 @@ export function isDistinctiveTitle(folded: string): boolean {
 
 function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * Photo principale de la fiche du cabinet, lue dans les résultats du relevé :
+ * la première rencontrée là où la fiche apparaît. Null si elle n'apparaît
+ * nulle part ou si Google ne lui connaît pas de photo.
+ */
+export function ownListingImage(
+  pointsListings: (GoogleMapsListing[] | null)[],
+  own: { placeId?: string | null; cid?: string | null; title?: string | null },
+): string | null {
+  for (const listings of pointsListings) {
+    if (listings === null) continue;
+    const image = findOwnListing(listings, own)?.image;
+    if (image) return image;
+  }
+  return null;
 }
 
 /** Fiches rencontrées conservées par relevé (les mieux placées d'abord). */

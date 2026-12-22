@@ -46,6 +46,7 @@ import {
   budgetRemainingUsd,
   estimateScanCostUsd,
   findOwnListing,
+  ownListingImage,
   podiumCompetitors,
   rankCompetitors,
   ringPoints,
@@ -790,7 +791,9 @@ async function runGoogleScanAttributed(
         .where(eq(googleRankScans.id, scanId));
       return { status: "error", scanId, message };
     }
-    const summary = summarizeScan(gridResults);
+    // La photo de la fiche, telle que Google Maps l'affiche : gardée avec le résumé pour l'écran d'analyse
+    const ownImage = ownListingImage(result.data, own);
+    const summary = { ...summarizeScan(gridResults), ...(ownImage ? { image: ownImage } : {}) };
     const competitors = rankCompetitors(result.data, own);
     const [scan] = await db
       .update(googleRankScans)

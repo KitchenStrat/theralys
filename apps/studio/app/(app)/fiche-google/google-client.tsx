@@ -138,7 +138,8 @@ export function GoogleClient({
                 address: data.latestAudit?.snapshot.address ?? data.linked?.address ?? null,
                 rating: data.latestAudit?.snapshot.rating ?? data.linked?.rating ?? null,
                 votes: data.latestAudit?.snapshot.votes ?? data.linked?.reviewCount ?? null,
-                image: data.latestAudit?.snapshot.mainImage ?? null,
+                // La photo lue avec la fiche, sinon celle de la fiche reliée (affichée aussi sur le site public)
+                images: [data.latestAudit?.snapshot.mainImage ?? null, data.linked?.photoUrl ?? null],
                 googleUrl: googleListingUrl(ownName, data.linked?.placeId),
               }}
               searchVisibility={data.searchVisibility}

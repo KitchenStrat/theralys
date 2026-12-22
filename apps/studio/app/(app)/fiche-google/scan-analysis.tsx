@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
-import { ChevronDown, ChevronUp, CircleHelp, ExternalLink, RotateCw, Star, Store } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleHelp, ExternalLink, Images, RotateCw, Star, Store } from "lucide-react";
 import { Label, Select } from "@theralys/ui";
 import {
   GOOGLE_RANK_ABSENT,
@@ -17,7 +17,7 @@ import { Badge, Button, Card, ProgressBar, Skeleton, formatDelta } from "@/compo
 import { formatDayFr } from "@/lib/calendar";
 import type { GoogleKeywordView, GoogleScanView } from "@/lib/google/data";
 import { radiusLabel } from "@/lib/google/keywords";
-import { ZONE_LEVEL_LABELS, competitorStanding, oneDecimal, placesLabel, safeGoogleImage } from "@/lib/google/listing";
+import { ZONE_LEVEL_LABELS, competitorStanding, googleImages, oneDecimal, placesLabel } from "@/lib/google/listing";
 import { RANK_INK_DARK, RANK_INK_LIGHT, RANK_NONE_COLOR, rankColor, rankInk } from "@/lib/google/rank-colors";
 import { formatSyncDate } from "./profile-card";
 import { WaitNote } from "./shared";
@@ -44,8 +44,8 @@ export type OwnListing = {
   address: string | null;
   rating: number | null;
   votes: number | null;
-  /** Photo principale de la fiche (adresse hébergée par Google) */
-  image: string | null;
+  /** Photos connues de la fiche (adresses hébergées par Google), la plus fiable d'abord ; celle du relevé passe devant */
+  images: (string | null)[];
   /** Lien vers la fiche dans Google Maps (null : fiche de démonstration) */
   googleUrl: string | null;
 };
@@ -171,23 +171,36 @@ export function ScanAnalysis({
         <MapKey />
       </Card>
 
-      <Competitors competitors={scan.competitors} ranked={scan.competitors.some((c) => c.meanRank !== undefined)} className="xl:col-start-1 xl:row-start-3" />
+      <Competitors
+        competitors={scan.competitors}
+        ranked={scan.competitors.some((c) => c.meanRank !== undefined)}
+        renew={{ run: onNewScan, disabled: pending || !canScan, running }}
+        className="xl:col-start-1 xl:row-start-3"
+      />
     </section>
   );
 }
 
-/** Photo d'une fiche ; sans photo (ou si elle ne se charge pas), un pictogramme neutre. */
-function ListingPhoto({ src, size = "md" }: { src: string | null | undefined; size?: "md" | "lg" }) {
-  const [failed, setFailed] = useState(false);
+/**
+ * Photo d'une fiche. `sources` : les adresses connues, la plus fiable d'abord
+ * — si l'une ne se charge pas (photo retirée, lien expiré), la suivante prend
+ * le relais. Sans photo utilisable, un pictogramme neutre.
+ */
+function ListingPhoto({ sources, size = "md" }: { sources: readonly (string | null | undefined)[]; size?: "md" | "lg" }) {
+  const candidates = googleImages(sources);
+  const key = candidates.join(" ");
+  const [skipped, setSkipped] = useState(0);
   const image = useRef<HTMLImageElement>(null);
-  const safe = safeGoogleImage(src);
+  const safe = candidates[skipped];
+  // D'autres sources (autre analyse affichée) : on repart de la première
+  useEffect(() => setSkipped(0), [key]);
   // Une photo déjà en échec avant que la page ne soit interactive n'émet plus d'événement : on le constate à l'arrivée
   useEffect(() => {
     const element = image.current;
-    if (element && element.complete && element.naturalWidth === 0) setFailed(true);
+    if (element && element.complete && element.naturalWidth === 0) setSkipped((count) => count + 1);
   }, [safe]);
   const box = size === "lg" ? "size-16" : "size-14";
-  if (!safe || failed) {
+  if (!safe) {
     return (
       <span aria-hidden className={clsx("grid shrink-0 place-items-center rounded-ds-sm bg-ds-ink-100 text-ds-ink-500", box)}>
         <Store size={size === "lg" ? 26 : 22} />
@@ -202,7 +215,7 @@ function ListingPhoto({ src, size = "md" }: { src: string | null | undefined; si
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setSkipped((count) => count + 1)}
       className={clsx("shrink-0 rounded-ds-sm bg-ds-ink-100 object-cover", box)}
     />
   );
@@ -248,7 +261,7 @@ function OwnCard({ own, scan, previous, className }: { own: OwnListing; scan: Go
   return (
     <Card className={clsx("min-w-0", className)}>
       <div className="flex items-start gap-3.5">
-        <ListingPhoto src={own.image} size="lg" />
+        <ListingPhoto sources={[scan.summary?.image, ...own.images]} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <h2 className="min-w-0 font-ds-voice text-lg/6 font-bold text-ds-ink-900 text-balance [overflow-wrap:anywhere]">{own.name}</h2>
@@ -325,7 +338,18 @@ function OwnCard({ own, scan, previous, className }: { own: OwnListing; scan: Go
  * de la mieux placée à la moins bien placée. Relevé plus ancien : celles du
  * podium seulement, les plus présentes d'abord.
  */
-function Competitors({ competitors, ranked, className }: { competitors: GoogleCompetitor[]; ranked: boolean; className?: string }) {
+function Competitors({
+  competitors,
+  ranked,
+  renew,
+  className,
+}: {
+  competitors: GoogleCompetitor[];
+  ranked: boolean;
+  /** Relancer une analyse, proposé quand celle affichée date d'avant les photos */
+  renew: { run: () => void; disabled: boolean; running: boolean };
+  className?: string;
+}) {
   const [all, setAll] = useState(false);
   const listId = useId();
   if (competitors.length === 0) return null;
@@ -338,6 +362,20 @@ function Competitors({ competitors, ranked, className }: { competitors: GoogleCo
           ? "Toutes les fiches rencontrées sur la carte, de la mieux placée à la moins bien placée."
           : "Les fiches le plus souvent dans les 3 premières places sur cette analyse."}
       </p>
+      {!ranked ? (
+        <div data-testid="google-older-analysis" className="mt-3 rounded-ds-md bg-ds-section-tint p-3.5 ring-1 ring-ds-section-line/60">
+          <p className="flex items-start gap-2.5 text-ds-body text-ds-section-ink">
+            <Images size={18} aria-hidden className="mt-0.5 shrink-0 text-ds-section-accent" />
+            <span>
+              Cette analyse date d&apos;avant la nouvelle carte : elle ne garde ni la photo ni l&apos;adresse des fiches. Relancez-en une pour voir
+              toutes les fiches rencontrées, avec leur photo Google.
+            </span>
+          </p>
+          <Button size="sm" className="mt-3" disabled={renew.disabled} loading={renew.running} icon={<RotateCw size={16} aria-hidden />} onClick={renew.run}>
+            {renew.running ? "Analyse en cours…" : "Nouvelle analyse"}
+          </Button>
+        </div>
+      ) : null}
       <ol id={listId} className="mt-4 space-y-3">
         {competitors.map((c, index) => (
           <li
@@ -345,7 +383,7 @@ function Competitors({ competitors, ranked, className }: { competitors: GoogleCo
             hidden={!all && index >= COMPETITORS_SHOWN}
             className="flex items-start gap-3 rounded-ds-md bg-white p-3.5 ring-1 ring-ds-ink-200 [&[hidden]]:hidden"
           >
-            <ListingPhoto src={c.image} />
+            <ListingPhoto sources={[c.image]} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2">
                 <Badge tone="brand" className="shrink-0 ds-tnum">
