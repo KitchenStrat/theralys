@@ -113,10 +113,6 @@ export function Tour() {
           >
             <Kinetic>Sept outils. Un seul espace.</Kinetic>
           </h2>
-          <p data-reveal style={{ "--rv-delay": "160ms" } as CSSProperties} className="mt-4 text-lg leading-relaxed text-pretty text-ink-700">
-            Chaque outil fait une chose précise pour votre cabinet. Voici ce que vous trouverez dans votre espace, captures
-            d&apos;écran à l&apos;appui.
-          </p>
         </div>
 
         <div
@@ -244,7 +240,7 @@ export function Tour() {
         </div>
 
         {/* Un bouton de démo à la fin de chaque grande section */}
-        <SectionCta text="Ces outils, préparés pour votre pratique et votre ville." label="Voir ma démo personnalisée" />
+        <SectionCta label="Voir ma démo personnalisée" />
       </div>
     </section>
   );

@@ -123,9 +123,6 @@ export function RoiCalculator({
               À partir de combien de patients Harmony est-il rentable&nbsp;?
             </Kinetic>
           </h2>
-          <p data-reveal style={{ "--rv-delay": "160ms" } as CSSProperties} className="mt-4 text-lg leading-relaxed text-pretty text-ink-700">
-            Posez vos propres hypothèses&nbsp;: le calcul se met à jour sous vos yeux.
-          </p>
         </div>
 
         <div

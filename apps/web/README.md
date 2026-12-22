@@ -78,8 +78,8 @@ pas des informaticiens — plutôt que les réflexes d'une page générée.
   pratique) qui complètent la même demande (`app/actions.ts` :
   `requestDemo`, puis `completeDemoRequest`). Relectures partagées et testées
   dans `packages/shared/src/demo-request.ts`.
-- `components/section-cta.tsx` — l'appel à l'action de fin de section : une
-  phrase et le bouton de démo, à la fin de `solution` et de `tour`.
+- `components/section-cta.tsx` — l'appel à l'action de fin de section : le
+  bouton de démo, seul et centré, à la fin de `solution` et de `tour`.
 - **Estimation par e-mail** — à la fin du simulateur, « Recevoir mon
   estimation par e-mail » envoie les hypothèses et le calcul à l'adresse
   saisie (`emailEstimate`), puis inscrit une demande « simulateur » dans le

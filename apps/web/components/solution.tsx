@@ -51,9 +51,6 @@ export function Solution() {
           >
             <Kinetic>Vous êtes thérapeute. Pas webmaster, rédacteur, community manager et publicitaire.</Kinetic>
           </h2>
-          <p data-reveal style={{ "--rv-delay": "160ms" } as CSSProperties} className="mt-5 text-xl leading-relaxed font-semibold text-pretty text-ink-900">
-            Avec Harmony, tout est au même endroit, et le gros du travail est fait pour vous.
-          </p>
 
           <ul className="mt-9 space-y-6">
             {BENEFITS.map((benefit, index) => (
@@ -130,7 +127,7 @@ export function Solution() {
         </div>
 
         {/* Un bouton de démo à la fin de chaque grande section */}
-        <SectionCta grid text="Envie de voir tout cela réuni pour votre cabinet ?" />
+        <SectionCta grid />
       </div>
     </section>
   );
