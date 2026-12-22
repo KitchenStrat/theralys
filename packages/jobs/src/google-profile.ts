@@ -29,6 +29,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, like, ne, notI
 import {
   DATAFORSEO_UNIT_COSTS,
   GOOGLE_GRID,
+  GOOGLE_RINGS,
   GOOGLE_GRID_RADII,
   GOOGLE_KEYWORDS_MAX,
   GOOGLE_MANUAL_SCANS_PER_MONTH,
@@ -37,15 +38,17 @@ import {
   GOOGLE_REPLY_GENERATIONS_PER_MONTH,
   GOOGLE_REVIEWS_SYNC_DEPTH,
   GOOGLE_SCAN_MAX_MISSING_POINTS,
+  GOOGLE_SCAN_POINTS,
   GOOGLE_SCHEDULED_SCAN_INTERVAL_DAYS,
   activeExternalSite,
-  aggregateCompetitors,
   auditGoogleProfile,
   benchmarkFrom,
   budgetRemainingUsd,
   estimateScanCostUsd,
   findOwnListing,
-  gridPoints,
+  podiumCompetitors,
+  rankCompetitors,
+  ringPoints,
   gridRadiusKm,
   isMockPlaceId,
   summarizeScan,
@@ -93,7 +96,7 @@ import { withApiUsage } from "@theralys/shared/usage-runtime";
 export const GOOGLE_DEMO_BUDGET_USD = 1;
 /** Sites synchronisés au moins par passage du tick `syncGoogleProfiles` ; au-delà, le lot suit le parc (`proportionalBatch`). */
 export const GOOGLE_SYNC_BATCH = 25;
-/** Mots-clés relevés au moins par passage du tick `runScheduledGoogleScans` (≈ 49 requêtes et jusqu'à une minute chacun) ; au-delà, le lot suit le parc. */
+/** Mots-clés relevés au moins par passage du tick `runScheduledGoogleScans` (≈ 37 requêtes et jusqu'à une minute chacun) ; au-delà, le lot suit le parc. */
 export const GOOGLE_SCAN_BATCH = 8;
 /** Âge d'une tâche d'avis encore en attente au-delà duquel elle est abandonnée (jours). */
 export const GOOGLE_REVIEW_TASK_MAX_AGE_DAYS = 3;
@@ -361,9 +364,11 @@ function gridRadiusOf(value: string): GoogleGridRadius {
 }
 
 /**
- * Concurrents des derniers relevés terminés du site (un par mot-clé actif),
- * concaténés et dédoublonnés (cid, sinon place_id, sinon titre) → benchmark ;
- * null sans relevé.
+ * Fiches du podium des derniers relevés terminés du site (un par mot-clé
+ * actif), concaténées et dédoublonnées (cid, sinon place_id, sinon titre) →
+ * benchmark ; null sans relevé. Un relevé récent garde toutes les fiches
+ * rencontrées : seules celles qui tiennent un podium entrent dans la
+ * comparaison (`podiumCompetitors`), comme avant.
  */
 async function benchmarkForSite(db: Database, siteId: string): Promise<GoogleBenchmark | null> {
   const keywords = await db.query.googleKeywords.findMany({
@@ -378,7 +383,7 @@ async function benchmarkForSite(db: Database, siteId: string): Promise<GoogleBen
       orderBy: [desc(googleRankScans.scannedAt)],
       columns: { competitors: true },
     });
-    for (const competitor of scan?.competitors ?? []) {
+    for (const competitor of podiumCompetitors(scan?.competitors ?? [])) {
       const key = competitor.cid ?? competitor.placeId ?? competitor.title.trim().toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -670,9 +675,10 @@ type ScanStart =
   | { kind: "budget" };
 
 /**
- * Relevé d'un mot-clé : grille 7×7 (gridPoints, rayon du mot-clé) autour de
- * la fiche, une requête Maps par point, rang du cabinet (findOwnListing),
- * concurrents agrégés, résumé ; ligne google_rank_scans `running` → `done`
+ * Relevé d'un mot-clé : le cabinet et quatre cercles autour de lui
+ * (ringPoints, rayon du mot-clé), une requête Maps par emplacement, rang du
+ * cabinet (findOwnListing), fiches rencontrées classées (rankCompetitors),
+ * résumé ; ligne google_rank_scans `running` → `done`
  * ou `error` ; keyword.lastScannedAt mis à jour sur succès seulement.
  *
  * Budget atomique : dans la transaction courte qui insère la ligne `running`
@@ -717,14 +723,17 @@ async function runGoogleScanAttributed(
   const radius = gridRadiusOf(keyword.radius);
   const grid: GoogleScanGrid = {
     center,
-    rows: GOOGLE_GRID.rows,
-    cols: GOOGLE_GRID.cols,
+    // Relevé en cercles : pas de lignes ni de colonnes, le produit reste le nombre d'emplacements
+    rows: 1,
+    cols: GOOGLE_SCAN_POINTS,
     radius,
     radiusKm: gridRadiusKm(radius),
     zoom: GOOGLE_GRID.zoom,
+    layout: "rings",
+    rings: [...GOOGLE_RINGS.counts],
   };
-  const points = gridPoints(center, grid.radiusKm);
-  const estimated = estimateScanCostUsd();
+  const points = ringPoints(center, grid.radiusKm);
+  const estimated = estimateScanCostUsd(points.length);
 
   // Transaction courte sous verrous consultatifs : un seul relevé `running` par mot-clé, budget recompté et réservé
   const started = await db.transaction(async (tx): Promise<ScanStart> => {
@@ -782,7 +791,7 @@ async function runGoogleScanAttributed(
       return { status: "error", scanId, message };
     }
     const summary = summarizeScan(gridResults);
-    const competitors = aggregateCompetitors(result.data, own);
+    const competitors = rankCompetitors(result.data, own);
     const [scan] = await db
       .update(googleRankScans)
       .set({ status: "done", points: gridResults, summary, competitors, costUsd: result.costUsd, error: null })

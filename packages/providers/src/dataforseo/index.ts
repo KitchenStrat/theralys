@@ -136,13 +136,13 @@ export interface LocalSearchProvider {
 // ─── Mock déterministe ───────────────────────────────────────────────────────
 
 const MOCK_COMPETITORS = [
-  { title: "Cabinet Équilibre & Sérénité", cid: "mock-cid-1", rating: 4.8, votes: 61, category: "Sophrologue", totalPhotos: 14 },
-  { title: "Espace Respire", cid: "mock-cid-2", rating: 4.9, votes: 27, category: "Praticien bien-être", totalPhotos: 9 },
-  { title: "Marie Lenoir — Sophrologie", cid: "mock-cid-3", rating: 5, votes: 18, category: "Sophrologue", totalPhotos: 6 },
-  { title: "Centre Harmonie du Corps", cid: "mock-cid-4", rating: 4.6, votes: 112, category: "Centre de bien-être", totalPhotos: 40 },
-  { title: "Pause Zen Thérapies", cid: "mock-cid-5", rating: 4.7, votes: 9, category: "Praticien de médecine douce", totalPhotos: 3 },
-  { title: "Atelier du Souffle", cid: "mock-cid-6", rating: 4.4, votes: 33, category: "Sophrologue", totalPhotos: 11 },
-  { title: "Cabinet Lumière Intérieure", cid: "mock-cid-7", rating: 4.9, votes: 44, category: "Hypnothérapeute", totalPhotos: 21 },
+  { title: "Cabinet Équilibre & Sérénité", cid: "mock-cid-1", rating: 4.8, votes: 61, category: "Sophrologue", totalPhotos: 14, address: "8 place du Vigan, 81000 Albi" },
+  { title: "Espace Respire", cid: "mock-cid-2", rating: 4.9, votes: 27, category: "Praticien bien-être", totalPhotos: 9, address: "21 rue Mariès, 81000 Albi" },
+  { title: "Marie Lenoir — Sophrologie", cid: "mock-cid-3", rating: 5, votes: 18, category: "Sophrologue", totalPhotos: 6, address: "3 rue de la Croix Verte, 81000 Albi" },
+  { title: "Centre Harmonie du Corps", cid: "mock-cid-4", rating: 4.6, votes: 112, category: "Centre de bien-être", totalPhotos: 40, address: "40 avenue Gambetta, 81000 Albi" },
+  { title: "Pause Zen Thérapies", cid: "mock-cid-5", rating: 4.7, votes: 9, category: "Praticien de médecine douce", totalPhotos: 3, address: "15 rue Séré de Rivières, 81000 Albi" },
+  { title: "Atelier du Souffle", cid: "mock-cid-6", rating: 4.4, votes: 33, category: "Sophrologue", totalPhotos: 11, address: "2 boulevard Carnot, 81000 Albi" },
+  { title: "Cabinet Lumière Intérieure", cid: "mock-cid-7", rating: 4.9, votes: 44, category: "Hypnothérapeute", totalPhotos: 21, address: "17 rue Peyrolière, 81000 Albi" },
 ];
 
 /** Fiche mock « propre » : le cabinet relié (placeId de MockGooglePlacesProvider ou réel). */
@@ -156,9 +156,10 @@ export class MockLocalSearchProvider implements LocalSearchProvider {
 
   async mapsSearch(inputs: MapsSearchInput[]): Promise<MapsSearchResult> {
     const data = inputs.map((input, index) => {
-      // Le cabinet est mieux classé près de son centre (index central de la grille) ; rang 1..20 ou absent
+      // Le cabinet est mieux classé près de lui : les emplacements arrivent du cabinet vers l'extérieur
+      // (cercle après cercle, cf. `ringPoints`) ; rang 1..20 ou absent
       const seed = hash31(`${input.keyword}|${input.point.lat.toFixed(3)}|${input.point.lng.toFixed(3)}`);
-      const distanceFactor = Math.abs(index - Math.floor(inputs.length / 2)) / Math.max(1, inputs.length);
+      const distanceFactor = index / Math.max(1, inputs.length);
       const ownRank = Math.min(21, 1 + Math.floor((seed % 7) * (0.4 + distanceFactor * 2)));
       const order = [...MOCK_COMPETITORS].sort((a, b) => hash31(`${seed}${a.cid}`) - hash31(`${seed}${b.cid}`));
       const listings: GoogleMapsListing[] = [];
@@ -168,7 +169,7 @@ export class MockLocalSearchProvider implements LocalSearchProvider {
           listings.push({ rank, title: this.own.title ?? MOCK_OWN_LISTING.title, placeId: this.own.placeId, cid: this.own.cid, rating: 4.9, votes: 34, category: "Sophrologue", totalPhotos: 7, isClaimed: true });
         } else {
           const c = order[i % order.length]!;
-          listings.push({ rank, title: c.title, placeId: `mock-place-${c.cid}`, cid: c.cid, rating: c.rating, votes: c.votes, category: c.category, totalPhotos: c.totalPhotos, isClaimed: true });
+          listings.push({ rank, title: c.title, placeId: `mock-place-${c.cid}`, cid: c.cid, rating: c.rating, votes: c.votes, category: c.category, totalPhotos: c.totalPhotos, isClaimed: true, address: c.address, image: null });
         }
         rank += 1;
       }
@@ -335,6 +336,8 @@ export type DfsMapsItem = {
   category?: string | null;
   total_photos?: number | null;
   is_claimed?: boolean | null;
+  address?: string | null;
+  main_image?: string | null;
 };
 type DfsMapsResult = { items?: DfsMapsItem[] | null };
 
@@ -489,6 +492,9 @@ export function normalizeMapsItems(items: DfsMapsItem[], depth: number): GoogleM
       category: textOrNull(item.category),
       totalPhotos: numberOrNull(item.total_photos),
       isClaimed: typeof item.is_claimed === "boolean" ? item.is_claimed : null,
+      address: textOrNull(item.address),
+      // Photo principale : adresses hébergées par Google seulement (rendue telle quelle par le studio)
+      image: httpUrlOrNull(item.main_image, GOOGLE_URL_HOSTS),
     }))
     .sort((a, b) => a.rank - b.rank)
     .slice(0, depth);
@@ -603,8 +609,8 @@ export type DataForSeoOptions = DataForSeoClientOptions & {
 /**
  * Fournisseur « recherche locale » DataForSEO réel, sur le client HTTP commun
  * (`DataForSeoClient` : auth, délai, relance, coût = somme des `tasks[].cost`).
- * Chaque endpoint « live » n'accepte qu'une tâche par appel HTTP : une grille
- * de 49 points = 49 appels, lancés avec une concurrence bornée (résultats
+ * Chaque endpoint « live » n'accepte qu'une tâche par appel HTTP : un relevé
+ * de 37 emplacements = 37 appels, lancés avec une concurrence bornée (résultats
  * dans l'ordre des entrées). Les montants en jeu (≈ 0,002 $ par point)
  * restent sous le plafond mensuel même dans le cas limite d'une première
  * tentative servie mais non reçue (voir `DataForSeoClient`).

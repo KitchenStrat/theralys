@@ -29,11 +29,11 @@ export const GOOGLE_REVIEWS_SYNC_DEPTH = 50;
 /** Intervalle entre deux synchronisations complètes de la fiche (jours). */
 export const GOOGLE_PROFILE_SYNC_INTERVAL_DAYS = 30;
 /**
- * Points de grille en échec tolérés par relevé : au-delà, le fournisseur
+ * Emplacements en échec tolérés par relevé (sur 37) : au-delà, le fournisseur
  * annule les requêtes en vol et le relevé passe en erreur (le coût des points
  * aboutis reste inscrit).
  */
-export const GOOGLE_SCAN_MAX_MISSING_POINTS = 10;
+export const GOOGLE_SCAN_MAX_MISSING_POINTS = 8;
 
 /** Coûts unitaires DataForSEO (USD) pour estimer avant d'appeler ; le coût réel vient de la réponse. */
 export const DATAFORSEO_UNIT_COSTS = {
@@ -57,7 +57,18 @@ export function budgetRemainingUsd(spentUsd: number, budgetUsd: number = GOOGLE_
 
 // ─── Grille de visibilité ────────────────────────────────────────────────────
 
+/** Ancienne grille carrée (relevés d'avant les cercles, encore affichés) ; `zoom` : niveau de zoom des recherches Maps. */
 export const GOOGLE_GRID = { rows: 7, cols: 7, zoom: 14 } as const;
+
+/**
+ * Emplacements d'un relevé : le cabinet, puis quatre cercles autour de lui.
+ * `counts` : emplacements par cercle ; `radii` : rayon de chaque cercle, en
+ * part du rayon du relevé. Les cercles se resserrent près du cabinet, là où
+ * une place gagnée ou perdue compte le plus.
+ */
+export const GOOGLE_RINGS = { counts: [6, 8, 10, 12], radii: [0.18, 0.4, 0.68, 1] } as const;
+/** Emplacements interrogés par relevé : le cabinet et ses quatre cercles (37). */
+export const GOOGLE_SCAN_POINTS = 1 + GOOGLE_RINGS.counts.reduce((sum, count) => sum + count, 0);
 
 export const GOOGLE_GRID_RADII = [
   { id: "quartier", label: "Quartier", km: 2 },
@@ -74,11 +85,15 @@ export type GeoPoint = { lat: number; lng: number };
 
 export type GoogleScanGrid = {
   center: GeoPoint;
+  /** Grille carrée : lignes et colonnes. Relevé en cercles : 1 × le nombre d'emplacements. */
   rows: number;
   cols: number;
   radius: GoogleGridRadius;
   radiusKm: number;
   zoom: number;
+  /** Absent : ancienne grille carrée. « rings » : le cabinet puis des cercles (`rings` : emplacements par cercle). */
+  layout?: "rings";
+  rings?: number[];
 };
 
 const KM_PER_DEGREE_LAT = 111.32;
@@ -106,6 +121,29 @@ export function gridPoints(center: GeoPoint, radiusKm: number, rows = GOOGLE_GRI
   return points;
 }
 
+/**
+ * Emplacements d'un relevé en cercles : le cabinet d'abord (`center`, tel
+ * quel), puis chaque cercle de l'intérieur vers l'extérieur, dans le sens des
+ * aiguilles d'une montre à partir du nord. Un cercle sur deux est décalé d'un
+ * demi-pas, pour que les emplacements ne s'alignent pas d'un cercle à l'autre.
+ */
+export function ringPoints(center: GeoPoint, radiusKm: number): GeoPoint[] {
+  const points: GeoPoint[] = [{ lat: center.lat, lng: center.lng }];
+  const kmPerDegreeLng = Math.max(KM_PER_DEGREE_LAT * Math.cos((center.lat * Math.PI) / 180), 1e-6);
+  GOOGLE_RINGS.counts.forEach((count, ring) => {
+    const km = radiusKm * GOOGLE_RINGS.radii[ring]!;
+    const offset = ring % 2 === 1 ? Math.PI / count : 0;
+    for (let i = 0; i < count; i++) {
+      const angle = offset + (2 * Math.PI * i) / count;
+      points.push({
+        lat: round7(center.lat + (km * Math.cos(angle)) / KM_PER_DEGREE_LAT),
+        lng: round7(center.lng + (km * Math.sin(angle)) / kmPerDegreeLng),
+      });
+    }
+  });
+  return points;
+}
+
 function round7(value: number): number {
   return Math.round(value * 1e7) / 1e7;
 }
@@ -120,9 +158,9 @@ export function distanceKm(a: GeoPoint, b: GeoPoint): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
-/** Coût estimé d'un relevé (USD) avant appel : un point = une requête Maps. */
-export function estimateScanCostUsd(rows = GOOGLE_GRID.rows, cols = GOOGLE_GRID.cols): number {
-  return Math.round(rows * cols * DATAFORSEO_UNIT_COSTS.mapsLive * 10000) / 10000;
+/** Coût estimé d'un relevé (USD) avant appel : un emplacement = une requête Maps. */
+export function estimateScanCostUsd(points: number = GOOGLE_SCAN_POINTS): number {
+  return Math.round(points * DATAFORSEO_UNIT_COSTS.mapsLive * 10000) / 10000;
 }
 
 /**
@@ -176,6 +214,22 @@ export function summarizeScan(points: GoogleGridPoint[]): GoogleScanSummary {
   };
 }
 
+/** Rang compté pour un emplacement où la fiche est absente des 20 premiers, dans un rang moyen. */
+export const GOOGLE_RANK_ABSENT = 21;
+
+/**
+ * Rang moyen de la fiche sur tous les emplacements connus d'un relevé : là où
+ * elle n'est pas dans les 20 premiers, l'emplacement compte pour 21. Null sans
+ * emplacement connu. (À ne pas confondre avec `GoogleScanSummary.avgRank`, qui
+ * ne porte que sur les emplacements où la fiche apparaît.)
+ */
+export function scanMeanRank(points: GoogleGridPoint[]): number | null {
+  const known = points.filter((p) => !p.missing);
+  if (known.length === 0) return null;
+  const sum = known.reduce((total, p) => total + (p.rank ?? GOOGLE_RANK_ABSENT), 0);
+  return Math.round((sum / known.length) * 10) / 10;
+}
+
 /** Couleur d'une pastille de la carte selon le rang. */
 export function rankTone(rank: number | null): "top" | "good" | "weak" | "none" {
   if (rank === null) return "none";
@@ -195,10 +249,19 @@ export type GoogleCompetitor = {
   category: string | null;
   totalPhotos: number | null;
   isClaimed: boolean | null;
-  /** Nombre de points de grille où il figure dans le podium (top 3) */
+  /** Nombre d'emplacements où il figure dans le podium (top 3) */
   appearances: number;
-  /** Rang moyen sur ces apparitions */
+  /** Rang moyen sur ces apparitions dans le podium (null s'il n'y figure nulle part) */
   avgRank: number | null;
+  // Relevés en cercles seulement (absents des relevés plus anciens) :
+  /** Adresse affichée par Google Maps */
+  address?: string | null;
+  /** Photo principale de la fiche (adresse hébergée par Google) */
+  image?: string | null;
+  /** Emplacements où il figure dans les 20 premiers */
+  found?: number;
+  /** Rang moyen sur tous les emplacements connus (21 là où il est absent des 20 premiers) */
+  meanRank?: number;
 };
 
 export type GoogleBenchmark = {
@@ -219,6 +282,9 @@ export type GoogleMapsListing = {
   category: string | null;
   totalPhotos: number | null;
   isClaimed: boolean | null;
+  address?: string | null;
+  /** Photo principale (adresse hébergée par Google) */
+  image?: string | null;
 };
 
 /**
@@ -253,45 +319,112 @@ function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+/** Fiches rencontrées conservées par relevé (les mieux placées d'abord). */
+export const GOOGLE_COMPETITORS_MAX = 50;
+
 /**
- * Concurrents agrégés sur tous les points d'un relevé (établissements du
- * podium, hors le cabinet), triés par apparitions puis rang moyen ; au plus 8.
- * Un point `null` (requête en échec chez le fournisseur) est ignoré.
+ * Toutes les fiches rencontrées sur un relevé (les 20 premières de chaque
+ * emplacement, hors le cabinet), de la mieux placée à la moins bien placée :
+ * rang moyen sur tous les emplacements connus (21 là où la fiche est absente),
+ * emplacements où elle figure, podiums tenus. Au plus `limit`. Un point `null`
+ * (requête en échec chez le fournisseur) est ignoré.
  */
-export function aggregateCompetitors(
+export function rankCompetitors(
   pointsListings: (GoogleMapsListing[] | null)[],
   own: { placeId?: string | null; cid?: string | null; title?: string | null },
-  limit = 8,
+  limit = GOOGLE_COMPETITORS_MAX,
 ): GoogleCompetitor[] {
-  const map = new Map<string, GoogleCompetitor & { rankSum: number }>();
-  for (const listings of pointsListings) {
-    if (listings === null) continue;
+  const known = pointsListings.filter((listings): listings is GoogleMapsListing[] => listings !== null);
+  const map = new Map<string, { listing: GoogleMapsListing; rankSum: number; found: number; podium: number; podiumSum: number }>();
+  for (const listings of known) {
     const self = findOwnListing(listings, own);
-    for (const l of listings.slice(0, 3)) {
+    const seen = new Set<string>();
+    for (const l of listings) {
       if (self && l === self) continue;
       const key = l.cid ?? l.placeId ?? fold(l.title);
-      const entry = map.get(key) ?? {
-        cid: l.cid,
-        placeId: l.placeId,
-        title: l.title,
-        rating: l.rating,
-        votes: l.votes,
-        category: l.category,
-        totalPhotos: l.totalPhotos,
-        isClaimed: l.isClaimed,
-        appearances: 0,
-        avgRank: null,
-        rankSum: 0,
-      };
-      entry.appearances += 1;
-      entry.rankSum += l.rank;
+      // Une fiche répétée dans la même liste ne compte qu'une fois, à sa meilleure place
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const entry = map.get(key) ?? { listing: l, rankSum: 0, found: 0, podium: 0, podiumSum: 0 };
+      const rank = Math.min(l.rank, GOOGLE_RANK_ABSENT - 1);
+      entry.found += 1;
+      entry.rankSum += rank;
+      if (l.rank <= 3) {
+        entry.podium += 1;
+        entry.podiumSum += l.rank;
+      }
+      // La fiche la plus complète rencontrée sert d'identité (adresse et photo ne sont pas toujours renvoyées)
+      if (!entry.listing.image && l.image) entry.listing = { ...entry.listing, image: l.image };
+      if (!entry.listing.address && l.address) entry.listing = { ...entry.listing, address: l.address };
       map.set(key, entry);
     }
   }
+  const total = known.length;
   return [...map.values()]
-    .map(({ rankSum, ...c }) => ({ ...c, avgRank: Math.round((rankSum / c.appearances) * 10) / 10 }))
+    .map(({ listing: l, rankSum, found, podium, podiumSum }): GoogleCompetitor => ({
+      cid: l.cid,
+      placeId: l.placeId,
+      title: l.title,
+      rating: l.rating,
+      votes: l.votes,
+      category: l.category,
+      totalPhotos: l.totalPhotos,
+      isClaimed: l.isClaimed,
+      appearances: podium,
+      avgRank: podium > 0 ? Math.round((podiumSum / podium) * 10) / 10 : null,
+      address: l.address ?? null,
+      image: l.image ?? null,
+      found,
+      meanRank: Math.round(((rankSum + (total - found) * GOOGLE_RANK_ABSENT) / Math.max(total, 1)) * 10) / 10,
+    }))
+    .sort((a, b) => (a.meanRank ?? 99) - (b.meanRank ?? 99) || b.appearances - a.appearances || (b.votes ?? 0) - (a.votes ?? 0))
+    .slice(0, limit);
+}
+
+/**
+ * Les fiches du podium parmi les concurrents d'un relevé (celles qui tiennent
+ * au moins une des 3 premières places), triées par podiums tenus puis rang
+ * moyen dans le podium ; au plus `limit`. C'est l'ensemble comparé à la fiche
+ * dans l'audit (médianes d'avis, de note, de photos).
+ */
+export function podiumCompetitors(competitors: GoogleCompetitor[], limit = 8): GoogleCompetitor[] {
+  return competitors
+    .filter((c) => c.appearances > 0)
     .sort((a, b) => b.appearances - a.appearances || (a.avgRank ?? 99) - (b.avgRank ?? 99))
     .slice(0, limit);
+}
+
+export type GoogleZoneLevel = "faible" | "moyenne" | "elevee";
+
+/** Avis médians du podium à partir desquels la zone est dite « moyenne », puis « élevée ». */
+export const GOOGLE_ZONE_THRESHOLDS = { moyenne: 20, elevee: 60 } as const;
+
+export type GoogleZoneDifficulty = {
+  level: GoogleZoneLevel;
+  /** Nombre d'avis médian des fiches du podium, pondéré par les emplacements où elles y figurent */
+  medianVotes: number;
+  /** Remplissage de la jauge, 0..100 */
+  score: number;
+};
+
+/**
+ * Difficulté d'une zone, lue dans le relevé lui-même : le nombre d'avis des
+ * fiches que Google place dans les 3 premières autour du cabinet (médiane
+ * pondérée par les emplacements où chacune tient le podium). Plus elles en
+ * ont, plus il est difficile de passer devant. Null quand le relevé ne porte
+ * aucune fiche de podium au nombre d'avis connu.
+ */
+export function zoneDifficulty(competitors: GoogleCompetitor[]): GoogleZoneDifficulty | null {
+  const votes = competitors.flatMap((c) => (c.appearances > 0 && c.votes !== null ? Array.from({ length: c.appearances }, () => c.votes as number) : []));
+  const medianVotes = median(votes);
+  if (medianVotes === null) return null;
+  const level: GoogleZoneLevel =
+    medianVotes >= GOOGLE_ZONE_THRESHOLDS.elevee ? "elevee" : medianVotes >= GOOGLE_ZONE_THRESHOLDS.moyenne ? "moyenne" : "faible";
+  // La jauge : un tiers par niveau, remplie à proportion dans son tiers
+  const { moyenne, elevee } = GOOGLE_ZONE_THRESHOLDS;
+  const part =
+    level === "faible" ? medianVotes / moyenne : level === "moyenne" ? 1 + (medianVotes - moyenne) / (elevee - moyenne) : 2 + Math.min(1, (medianVotes - elevee) / elevee);
+  return { level, medianVotes: Math.round(medianVotes), score: Math.max(6, Math.min(100, Math.round((part / 3) * 100))) };
 }
 
 function median(values: number[]): number | null {

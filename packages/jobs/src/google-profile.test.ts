@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOOGLE_KEYWORDS_MAX, auditGoogleProfile, estimateScanCostUsd, type GoogleMapsListing, type GoogleProfileSnapshot, type SiteTheme } from "@theralys/shared";
+import { GOOGLE_KEYWORDS_MAX, GOOGLE_SCAN_MAX_MISSING_POINTS, GOOGLE_SCAN_POINTS, auditGoogleProfile, estimateScanCostUsd, type GoogleMapsListing, type GoogleProfileSnapshot, type SiteTheme } from "@theralys/shared";
 import { DataForSeoError } from "@theralys/providers/dataforseo";
 import {
   GOOGLE_REVIEW_TASK_MAX_AGE_DAYS,
@@ -23,11 +23,12 @@ const DAY = 86_400_000;
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
 
 describe("relevés : issue selon les points manquants et coût à inscrire", () => {
-  it("≤ 10 points manquants → done, au-delà → error, aucun point connu → error", () => {
-    expect(scanStatusForMissing(0, 49)).toBe("done");
-    expect(scanStatusForMissing(10, 49)).toBe("done");
-    expect(scanStatusForMissing(11, 49)).toBe("error");
-    expect(scanStatusForMissing(49, 49)).toBe("error");
+  it("≤ 8 emplacements manquants sur 37 → done, au-delà → error, aucun emplacement connu → error", () => {
+    expect(GOOGLE_SCAN_MAX_MISSING_POINTS).toBe(8);
+    expect(scanStatusForMissing(0, GOOGLE_SCAN_POINTS)).toBe("done");
+    expect(scanStatusForMissing(8, GOOGLE_SCAN_POINTS)).toBe("done");
+    expect(scanStatusForMissing(9, GOOGLE_SCAN_POINTS)).toBe("error");
+    expect(scanStatusForMissing(GOOGLE_SCAN_POINTS, GOOGLE_SCAN_POINTS)).toBe("error");
     expect(scanStatusForMissing(0, 0)).toBe("error");
     expect(scanStatusForMissing(3, 3)).toBe("error");
   });

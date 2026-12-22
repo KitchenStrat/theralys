@@ -463,7 +463,8 @@ dégradé par section, un seul accent chaud.
   jamais de doublon, jamais d&apos;avis factices sur un site client), affichés
   sur le site public.
 - **Fiche Google (studio, Scale + démos)** : lecture seule via DataForSEO
-  (fiche, avis complets avec réponses, grille de positions Maps 7×7), repli
+  (fiche, avis complets avec réponses, positions Maps relevées depuis 37
+  emplacements en cercles autour du cabinet), repli
   Places API pour la fiche ; audit déterministe, analyse des avis et posts par
   l&apos;IA ; budget vérifié avant chaque appel facturé (≤ 5 $ par site et par mois).
 - **Jobs en production** : cron Vercel quotidien → `GET /api/jobs/tick` (admin),

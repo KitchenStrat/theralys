@@ -203,12 +203,36 @@ mot-clé, avis avec réponses proposées et posts Google — en lecture seule
   benchmark des concurrents du podium quand un relevé existe.
 - **Visibilité** (`visibility-tab.tsx`) : ≤ 3 mots-clés actifs
   (`lib/google/keywords.ts` : minuscules, espaces simples, 3-60 caractères,
-  réactivation d'un mot-clé retiré, quota sous verrou consultatif), « Relever
-  ma visibilité » → `runGoogleScan(manual)` (10 relevés manuels par mois hors
-  erreurs, `lib/google/scans.ts`, et budget `googleBudget`), carte Leaflet +
-  tuiles OpenStreetMap (`visibility-map.tsx`, import dynamique `ssr: false`
-  — ne jamais l'importer statiquement : Leaflet lit `window`), pastilles
-  colorées par `rankTone` (`tones.ts`), résumé et tableau des concurrents.
+  réactivation d'un mot-clé retiré, quota sous verrou consultatif), « Lancer
+  une analyse » → `runGoogleScan(manual)` (10 analyses manuelles par mois hors
+  erreurs, `lib/google/scans.ts`, et budget `googleBudget`). À l'écran, un
+  relevé s'appelle une « analyse ».
+  - **Emplacements** : 37 par analyse — le cabinet, puis quatre cercles de 6,
+    8, 10 et 12 emplacements, resserrés près du cabinet (`ringPoints`,
+    `GOOGLE_RINGS` dans `@theralys/shared`). Les relevés d'avant (grille carrée
+    7 × 7) restent affichés : la carte place chaque point à ses coordonnées,
+    quelle que soit la disposition (`grid.layout` absent = ancienne grille).
+  - **Écran d'analyse** (`scan-analysis.tsx`) : à gauche le mot-clé affiché et
+    « Nouvelle analyse », votre fiche (rang moyen sur tous les emplacements —
+    21 là où la fiche est absente des 20 premières, `scanMeanRank` —,
+    visibilité, difficulté de la zone, lien vers la fiche) et les concurrents ;
+    à droite la carte, qui reste à l'écran pendant qu'on parcourt la liste.
+    Sur téléphone : mot-clé, fiche, carte, concurrents.
+  - **Carte** (`visibility-map.tsx`, import dynamique `ssr: false` — ne
+    jamais l'importer statiquement : Leaflet lit `window`) : tuiles
+    OpenStreetMap rendues en gris clair (filtre CSS, aucun autre fournisseur
+    de fonds de carte), grandes pastilles pleines cernées d'un halo, couleurs
+    de `lib/google/rank-colors.ts` (vert, orange, rouge, bordeaux au-delà de
+    la 20e place), cabinet cerné de sombre.
+  - **Concurrents** : toutes les fiches rencontrées dans les 20 premières de
+    chaque emplacement, de la mieux placée à la moins bien placée
+    (`rankCompetitors`, au plus 50, avec adresse et photo quand Google les
+    renvoie). L'audit ne compare toujours la fiche qu'à celles du podium
+    (`podiumCompetitors`).
+  - **Difficulté de la zone** (`zoneDifficulty`) : médiane du nombre d'avis des
+    fiches des 3 premières places, pondérée par les emplacements où elles s'y
+    trouvent — faible sous 20, moyenne de 20 à 59, élevée à partir de 60. Le
+    calcul est expliqué à l'écran (« Comment lire la carte ? »).
 - **Avis** (`reviews-tab.tsx`) : synthèse pure (`lib/google/reviews.ts` :
   répartition, taux de réponse, thèmes), filtres, réponse proposée modifiable
   (≤ 600) à copier, lien « Répondre sur Google » (liste blanche d'hôtes

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   GOOGLE_MONTHLY_BUDGET_USD,
-  aggregateCompetitors,
+  GOOGLE_RINGS,
+  GOOGLE_SCAN_POINTS,
   auditGoogleProfile,
   benchmarkFrom,
   budgetRemainingUsd,
@@ -13,9 +14,14 @@ import {
   htmlToPlainText,
   isMockPlaceId,
   isDistinctiveTitle,
+  podiumCompetitors,
+  rankCompetitors,
   rankTone,
+  ringPoints,
+  scanMeanRank,
   summarizeScan,
   usageMonthKey,
+  zoneDifficulty,
   type GoogleMapsListing,
   type GoogleProfileSnapshot,
 } from "./google-profile";
@@ -33,8 +39,31 @@ describe("grille de visibilité", () => {
     expect(points[48]!.lat).toBeLessThan(center.lat);
   });
 
-  it("coût estimé d'un relevé ≈ 0,10 $ ; budget restant jamais négatif", () => {
-    expect(estimateScanCostUsd()).toBeCloseTo(0.098, 3);
+  it("relevé en cercles : le cabinet d'abord, puis 6, 8, 10 et 12 emplacements, du plus proche au plus lointain", () => {
+    const points = ringPoints(center, 5);
+    expect(points).toHaveLength(37);
+    expect(GOOGLE_SCAN_POINTS).toBe(37);
+    expect(points[0]).toEqual(center);
+    const distances = points.map((point) => distanceKm(center, point));
+    let index = 1;
+    GOOGLE_RINGS.counts.forEach((count, ring) => {
+      for (const distance of distances.slice(index, index + count)) expect(distance).toBeCloseTo(5 * GOOGLE_RINGS.radii[ring]!, 1);
+      index += count;
+    });
+    // Le cercle le plus large est au rayon demandé (à quelques mètres près : la Terre n'est pas plate)
+    expect(Math.max(...distances)).toBeCloseTo(5, 1);
+    // Premier cercle : il commence plein nord
+    expect(points[1]!.lat).toBeGreaterThan(center.lat);
+    expect(points[1]!.lng).toBeCloseTo(center.lng, 6);
+    // Deuxième cercle : décalé d'un demi-pas, son premier emplacement penche à l'est
+    expect(points[7]!.lng).toBeGreaterThan(center.lng);
+    // Aucun emplacement en double
+    expect(new Set(points.map((point) => `${point.lat},${point.lng}`)).size).toBe(37);
+  });
+
+  it("coût estimé d'un relevé ≈ 0,07 $ (37 emplacements) ; budget restant jamais négatif", () => {
+    expect(estimateScanCostUsd()).toBeCloseTo(0.074, 3);
+    expect(estimateScanCostUsd(49)).toBeCloseTo(0.098, 3);
     expect(budgetRemainingUsd(4.95)).toBeCloseTo(0.05, 4);
     expect(budgetRemainingUsd(7)).toBe(0);
     expect(GOOGLE_MONTHLY_BUDGET_USD).toBe(5);
@@ -52,6 +81,14 @@ describe("grille de visibilité", () => {
     expect(rankTone(9)).toBe("good");
     expect(rankTone(14)).toBe("weak");
     expect(rankTone(null)).toBe("none");
+  });
+
+  it("rang moyen sur tous les emplacements connus : 21 là où la fiche est absente des 20 premiers", () => {
+    const points = [1, 8, null, null].map((rank, i) => ({ lat: i, lng: i, rank, top: [] }));
+    expect(scanMeanRank(points)).toBe(12.8);
+    expect(scanMeanRank([...points, { lat: 9, lng: 9, rank: null, top: [], missing: true }])).toBe(12.8);
+    expect(scanMeanRank([{ lat: 0, lng: 0, rank: null, top: [], missing: true }])).toBeNull();
+    expect(scanMeanRank([])).toBeNull();
   });
 
   it("points en échec (missing) : comptés à part, hors du total et de la visibilité", () => {
@@ -103,15 +140,57 @@ describe("concurrents", () => {
     expect(isDistinctiveTitle("")).toBe(false);
   });
 
-  it("agrège le podium de chaque point, hors le cabinet, trié par apparitions", () => {
+  it("classe toutes les fiches rencontrées, hors le cabinet, de la mieux placée à la moins bien placée", () => {
     const own = { cid: "own" };
     const p1 = [listing(1, "A", "a", 40), listing(2, "Moi", "own"), listing(3, "B", "b", 20), listing(4, "C", "c")];
-    const p2 = [listing(1, "B", "b", 20), listing(2, "A", "a", 40), listing(3, "C", "c", 5)];
-    const competitors = aggregateCompetitors([p1, null, p2], own);
-    expect(competitors.map((c) => c.title)).toEqual(["A", "B", "C"]);
-    expect(competitors[0]).toMatchObject({ appearances: 2, avgRank: 1.5 });
-    expect(competitors[2]).toMatchObject({ appearances: 1, avgRank: 3 });
-    expect(benchmarkFrom(competitors).medianVotes).toBe(20);
+    const p2 = [listing(1, "B", "b", 20), listing(2, "A", "a", 40), listing(3, "C", "c", 5), listing(9, "D", "d", 3)];
+    const competitors = rankCompetitors([p1, null, p2], own);
+    expect(competitors.map((c) => c.title)).toEqual(["A", "B", "C", "D"]);
+    // A : 1re puis 2e sur les deux emplacements connus (le point en échec ne compte pas)
+    expect(competitors[0]).toMatchObject({ appearances: 2, avgRank: 1.5, found: 2, meanRank: 1.5 });
+    expect(competitors[1]).toMatchObject({ appearances: 2, avgRank: 2, found: 2, meanRank: 2 });
+    // C : 4e puis 3e — un seul podium
+    expect(competitors[2]).toMatchObject({ appearances: 1, avgRank: 3, found: 2, meanRank: 3.5 });
+    // D : 9e sur un emplacement, absente de l'autre (comptée 21) — aucun podium
+    expect(competitors[3]).toMatchObject({ appearances: 0, avgRank: null, found: 1, meanRank: 15 });
+    expect(rankCompetitors([p1, null, p2], own, 2).map((c) => c.title)).toEqual(["A", "B"]);
+    expect(rankCompetitors([null, null], own)).toEqual([]);
+  });
+
+  it("adresse et photo : la première rencontrée est gardée, une fiche répétée ne compte qu'une fois", () => {
+    const bare = listing(2, "A", "a", 40);
+    const full = { ...listing(1, "A", "a", 40), address: "3 rue Haute, 81000 Albi", image: "https://lh5.googleusercontent.com/p/x" };
+    const [a] = rankCompetitors([[bare, { ...bare, rank: 5 }], [full]], {});
+    expect(a).toMatchObject({ address: "3 rue Haute, 81000 Albi", image: "https://lh5.googleusercontent.com/p/x", found: 2, meanRank: 1.5 });
+  });
+
+  it("podium : seules les fiches qui tiennent une des 3 premières places, les plus présentes d'abord", () => {
+    const own = { cid: "own" };
+    const p1 = [listing(1, "A", "a", 40), listing(2, "Moi", "own"), listing(3, "B", "b", 20), listing(4, "C", "c")];
+    const p2 = [listing(1, "B", "b", 20), listing(2, "A", "a", 40), listing(3, "C", "c", 5), listing(9, "D", "d", 3)];
+    const podium = podiumCompetitors(rankCompetitors([p1, null, p2], own));
+    expect(podium.map((c) => c.title)).toEqual(["A", "B", "C"]);
+    expect(benchmarkFrom(podium).medianVotes).toBe(20);
+    expect(podiumCompetitors(podium, 2).map((c) => c.title)).toEqual(["A", "B"]);
+    // Un relevé plus ancien ne porte que son podium : il ressort tel quel
+    const older = [{ ...listing(1, "X", "x", 12), placeId: null, appearances: 5, avgRank: 1.4 }];
+    expect(podiumCompetitors(older)).toEqual(older);
+  });
+
+  it("difficulté de la zone : les avis des fiches du podium, pondérés par les podiums tenus", () => {
+    const fiche = (votes: number | null, appearances: number) => ({ ...listing(1, `F${votes}`, `f${votes}-${appearances}`, votes ?? 0), votes, placeId: null, appearances, avgRank: appearances > 0 ? 2 : null });
+    // 78 avis sur 3 podiums, 12 avis sur 1 podium : médiane 78
+    expect(zoneDifficulty([fiche(78, 3), fiche(12, 1)])).toMatchObject({ level: "elevee", medianVotes: 78 });
+    expect(zoneDifficulty([fiche(25, 2), fiche(40, 2)])).toMatchObject({ level: "moyenne", medianVotes: 33 });
+    expect(zoneDifficulty([fiche(8, 4), fiche(300, 0)])).toMatchObject({ level: "faible", medianVotes: 8 });
+    // Jauge : un tiers par niveau, jamais vide, jamais au-delà de 100
+    expect(zoneDifficulty([fiche(60, 1)])!.score).toBe(67);
+    expect(zoneDifficulty([fiche(20, 1)])!.score).toBe(33);
+    expect(zoneDifficulty([fiche(0, 1)])!.score).toBe(6);
+    expect(zoneDifficulty([fiche(900, 1)])!.score).toBe(100);
+    // Sans fiche de podium au nombre d'avis connu : pas de difficulté affichée
+    expect(zoneDifficulty([fiche(null, 2), fiche(50, 0)])).toBeNull();
+    expect(zoneDifficulty([])).toBeNull();
   });
 });
 

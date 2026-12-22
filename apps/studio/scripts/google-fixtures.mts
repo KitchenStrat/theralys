@@ -28,12 +28,14 @@ import { createGooglePostGenerator, createGoogleReviewsAnalyzer } from "@theraly
 import { MockLocalSearchProvider, mockReviews } from "@theralys/providers/dataforseo";
 import {
   GOOGLE_GRID,
+  GOOGLE_RINGS,
   GOOGLE_POST_DAY,
-  aggregateCompetitors,
   auditGoogleProfile,
   benchmarkFrom,
   findOwnListing,
-  gridPoints,
+  podiumCompetitors,
+  rankCompetitors,
+  ringPoints,
   gridRadiusKm,
   socialSlotsForMonth,
   summarizeScan,
@@ -175,13 +177,13 @@ async function main() {
 
   // ── Relevés du premier mot-clé : un planifié (J-16) puis un manuel (J-2) ──
   const first = keywords.find((k) => k.keyword === KEYWORDS[0]!.keyword);
-  let latestCompetitors: ReturnType<typeof aggregateCompetitors> = [];
+  let latestCompetitors: ReturnType<typeof rankCompetitors> = [];
   if (first) {
     const existingScans = await db.query.googleRankScans.findMany({ where: eq(googleRankScans.keywordId, first.id), columns: { id: true, competitors: true } });
     if (existingScans.length === 0) {
       const radiusKm = gridRadiusKm(first.radius as GoogleGridRadius);
-      const points = gridPoints(center, radiusKm);
-      const grid = { center, rows: GOOGLE_GRID.rows, cols: GOOGLE_GRID.cols, radius: first.radius as GoogleGridRadius, radiusKm, zoom: GOOGLE_GRID.zoom };
+      const points = ringPoints(center, radiusKm);
+      const grid = { center, rows: 1, cols: points.length, radius: first.radius as GoogleGridRadius, radiusKm, zoom: GOOGLE_GRID.zoom, layout: "rings" as const, rings: [...GOOGLE_RINGS.counts] };
       for (const [index, trigger] of (["scheduled", "manual"] as const).entries()) {
         // Variante de la requête pour que les deux relevés diffèrent (hachage par mot-clé + point)
         const keyword = index === 0 ? `${first.keyword} ` : first.keyword;
@@ -196,7 +198,7 @@ async function main() {
             top: list.slice(0, 3).map((l) => ({ title: l.title, cid: l.cid, rating: l.rating, votes: l.votes })),
           };
         });
-        const competitors = aggregateCompetitors(listings.data, own);
+        const competitors = rankCompetitors(listings.data, own);
         latestCompetitors = competitors;
         const scannedAt = new Date(now.getTime() - (index === 0 ? 16 : 2) * DAY_MS);
         await db.insert(googleRankScans).values({
@@ -238,7 +240,8 @@ async function main() {
     });
     const audit = auditGoogleProfile({
       snapshot,
-      benchmark: latestCompetitors.length > 0 ? benchmarkFrom(latestCompetitors) : null,
+      // Comme la tâche d'audit : seules les fiches du podium entrent dans la comparaison
+      benchmark: latestCompetitors.length > 0 ? benchmarkFrom(podiumCompetitors(latestCompetitors)) : null,
       reviews: allReviews,
       reviewsHaveOwnerReplies: true,
       site: siteInfo,

@@ -1,23 +1,24 @@
 /**
  * Couleurs de la carte de visibilité (Fiche Google) : une échelle continue de
- * la 1re à la 20e place — émeraude (pack local), orange (4 à 10), rouge puis
- * carmin (11 à 20) — et un gris neutre pour les emplacements où la fiche est
- * absente des 20 premiers. Fonctions pures, sans Leaflet (importables par la
+ * la 1re à la 20e place — vert (pack local), ambre puis orange (4 à 10),
+ * corail puis rouge (11 à 20) — et un bordeaux profond pour les emplacements
+ * où la fiche est absente des 20 premiers : plus la place est mauvaise, plus
+ * la pastille est sombre. Fonctions pures, sans Leaflet (importables par la
  * légende rendue côté serveur).
  */
 
 /** Paliers de l'échelle (rang → couleur), interpolés linéairement entre eux. */
 export const RANK_COLOR_STOPS: readonly (readonly [number, string])[] = [
-  [1, "#047857"],
+  [1, "#15803d"],
   [3, "#16a34a"],
-  [4, "#f97316"],
-  [10, "#ea580c"],
-  [11, "#dc2626"],
-  [20, "#9f1239"],
+  [4, "#f5a524"],
+  [10, "#f97316"],
+  [11, "#f87171"],
+  [20, "#ef4444"],
 ];
 
 /** Emplacements où la fiche n'apparaît pas dans les 20 premiers. */
-export const RANK_NONE_COLOR = "#b8c7d3";
+export const RANK_NONE_COLOR = "#8f1d2c";
 
 /** Dernier rang relevé par le fournisseur (profondeur des résultats Maps). */
 export const RANK_MAX = 20;
@@ -37,7 +38,7 @@ function mix(a: string, b: string, t: number): string {
   return rgbToHex([r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t]);
 }
 
-/** Couleur d'un rang (1 = émeraude … 20 = carmin) ; null ou hors plage = gris neutre. */
+/** Couleur d'un rang (1 = vert … 20 = rouge) ; null ou hors plage = bordeaux (absente des 20 premiers). */
 export function rankColor(rank: number | null): string {
   if (rank === null || !Number.isFinite(rank) || rank < 1) return RANK_NONE_COLOR;
   const clamped = Math.min(rank, RANK_MAX);
@@ -67,9 +68,9 @@ export function contrastRatio(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** Encre claire des chiffres, sur les couleurs profondes (émeraude, rouges). */
+/** Encre claire des chiffres, sur les couleurs profondes (vert de la 1re place, bordeaux). */
 export const RANK_INK_LIGHT = "#ffffff";
-/** Encre sombre des chiffres, sur les couleurs vives (vert, oranges) où le blanc ne se lit pas. */
+/** Encre sombre des chiffres, sur les couleurs vives (vert clair, ambre, orange, corail, rouge) où le blanc ne se lit pas. */
 export const RANK_INK_DARK = "#03101a";
 
 /**

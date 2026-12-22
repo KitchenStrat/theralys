@@ -69,8 +69,8 @@ const MONTH_PREPARED = "Ce mois est déjà préparé.";
 const MONTH_TOO_FAR = "Ce mois est trop éloigné — il pourra être préparé 4 mois à l'avance.";
 const PLAN_IN_PROGRESS = "Préparation déjà en cours, patientez.";
 const QUOTA_REACHED = `Vous avez utilisé vos ${GOOGLE_POST_REQUESTS_PER_MONTH} posts sur mesure du mois.`;
-const SCAN_QUOTA_REACHED = `Vous avez utilisé vos ${GOOGLE_MANUAL_SCANS_PER_MONTH} relevés du mois — les relevés planifiés continuent.`;
-const BUDGET_REACHED = "Le budget mensuel de votre fiche est atteint — les relevés reprendront le mois prochain.";
+const SCAN_QUOTA_REACHED = `Vous avez utilisé vos ${GOOGLE_MANUAL_SCANS_PER_MONTH} analyses du mois. Les analyses planifiées continuent.`;
+const BUDGET_REACHED = "Le budget mensuel de votre fiche est atteint. Les analyses reprendront le mois prochain.";
 const NOT_LINKED = "Reliez d'abord votre fiche Google.";
 /** Une actualisation manuelle de la fiche par 24 h. */
 const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -294,7 +294,7 @@ export async function removeGoogleKeyword(keywordId: unknown): Promise<{ error?:
 export type ScanResult = { error?: string; scanId?: string; message?: string };
 
 /**
- * « Relever ma visibilité » : quota mensuel des relevés manuels et budget
+ * « Lancer une analyse » (relevé de visibilité) : quota mensuel des relevés manuels et budget
  * vérifiés avant l'appel (message immédiat ; le service les garantit), un seul
  * relevé en cours par mot-clé, puis `runGoogleScan(…, "manual")`.
  */
@@ -328,7 +328,7 @@ export async function scanGoogleKeyword(keywordId: unknown): Promise<ScanResult>
   ]);
   if (usage.remaining === 0) return { error: SCAN_QUOTA_REACHED };
   if (budget.remainingUsd < estimateScanCostUsd()) return { error: BUDGET_REACHED };
-  if (running) return { error: "Un relevé est déjà en cours pour ce mot-clé — patientez une minute." };
+  if (running) return { error: "Une analyse est déjà en cours pour ce mot-clé. Patientez une minute." };
 
   const started = Date.now();
   try {
@@ -336,11 +336,11 @@ export async function scanGoogleKeyword(keywordId: unknown): Promise<ScanResult>
     revalidatePath(PATH);
     if (outcome.status === "done") {
       console.info("[google] scan", { siteId: site.id, keyword: keyword.keyword, ms: Date.now() - started });
-      return { scanId: outcome.scan.id, message: "Relevé terminé." };
+      return { scanId: outcome.scan.id, message: "Analyse terminée." };
     }
     if (outcome.status === "error") {
       console.error("[google] scan en erreur", { siteId: site.id, keyword: keyword.keyword, message: outcome.message });
-      return { error: "Le relevé a échoué — il n'est pas décompté. Réessayez dans un instant." };
+      return { error: "L'analyse a échoué. Elle n'est pas décomptée. Réessayez dans un instant." };
     }
     switch (outcome.reason) {
       case "budget":
@@ -354,7 +354,7 @@ export async function scanGoogleKeyword(keywordId: unknown): Promise<ScanResult>
     }
   } catch (err) {
     console.error("[google] scan échoué", { siteId: site.id, keyword: keyword.keyword, ms: Date.now() - started, err });
-    return { error: "Le relevé a échoué — réessayez dans un instant." };
+    return { error: "L'analyse a échoué. Réessayez dans un instant." };
   }
 }
 

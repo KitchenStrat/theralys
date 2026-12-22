@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { gridPoints } from "@theralys/shared";
+import { GOOGLE_SCAN_MAX_MISSING_POINTS, GOOGLE_SCAN_POINTS, gridPoints, ringPoints } from "@theralys/shared";
 import {
   DATAFORSEO_BASE,
   DataForSeoError,
@@ -71,7 +71,8 @@ function stubFetch(respond: (call: Call, index: number) => Response | Promise<Re
 
 describe("DataForSeoProvider — requêtes", () => {
   it("auth Basic, une tâche Maps par appel, coordonnées « lat,lng,14z », profondeur 20", async () => {
-    const { calls, impl } = stubFetch(() => jsonResponse(dfs({ cost: 0.002, result: [{ items: [mapsItem(1)] }] })));
+    const item = mapsItem(1, { address: "8 place du Vigan, 81000 Albi", main_image: "https://lh5.googleusercontent.com/p/photo-1" });
+    const { calls, impl } = stubFetch(() => jsonResponse(dfs({ cost: 0.002, result: [{ items: [item] }] })));
     const provider = new DataForSeoProvider(LOGIN, PASSWORD, impl);
     const out = await provider.mapsSearch([{ keyword: "sophrologue albi", point: { lat: 43.9289, lng: 2.1464 }, zoom: 14, depth: 20 }]);
     expect(calls).toHaveLength(1);
@@ -83,7 +84,30 @@ describe("DataForSeoProvider — requêtes", () => {
     ]);
     expect(out.mode).toBe("dataforseo");
     expect(out.costUsd).toBe(0.002);
-    expect(out.data).toEqual([[{ rank: 1, title: "Cabinet 1", placeId: "place-1", cid: "cid-1", rating: 4.5, votes: 11, category: "Sophrologue", totalPhotos: 1, isClaimed: false }]]);
+    expect(out.data).toEqual([
+      [
+        {
+          rank: 1,
+          title: "Cabinet 1",
+          placeId: "place-1",
+          cid: "cid-1",
+          rating: 4.5,
+          votes: 11,
+          category: "Sophrologue",
+          totalPhotos: 1,
+          isClaimed: false,
+          address: "8 place du Vigan, 81000 Albi",
+          image: "https://lh5.googleusercontent.com/p/photo-1",
+        },
+      ],
+    ]);
+  });
+
+  it("fiche d'un résultat Maps : adresse et photo facultatives, la photo seulement si elle est hébergée par Google", async () => {
+    const items = [mapsItem(1), mapsItem(2, { address: "  ", main_image: "https://evil.example/photo.jpg" }), mapsItem(3, { main_image: "javascript:alert(1)" })];
+    const { impl } = stubFetch(() => jsonResponse(dfs({ cost: 0.002, result: [{ items }] })));
+    const { data } = await new DataForSeoProvider(LOGIN, PASSWORD, impl).mapsSearch([{ keyword: "x", point: { lat: 1, lng: 2 }, zoom: 14 }]);
+    expect(data[0]!.map((l) => [l.address, l.image])).toEqual([[null, null], [null, null], [null, null]]);
   });
 
   it("grille de 49 points : 49 appels, concurrence bornée, résultats dans l'ordre, coût = somme des tasks[].cost", async () => {
@@ -229,15 +253,15 @@ describe("DataForSeoProvider — requêtes", () => {
     expect(calls).toHaveLength(5);
   });
 
-  it("au-delà de 10 échecs : les requêtes en vol sont annulées et les points restants ne sont plus lancés", async () => {
+  it(`au-delà de ${GOOGLE_SCAN_MAX_MISSING_POINTS} échecs : les requêtes en vol sont annulées et les points restants ne sont plus lancés`, async () => {
     const { calls, impl } = stubFetch(() => new Response("Service unavailable", { status: 503 }));
     const provider = new DataForSeoProvider(LOGIN, PASSWORD, impl, { concurrency: 4 });
     const points = gridPoints({ lat: 43.9289, lng: 2.1464 }, 5);
     const promise = provider.mapsSearch(points.map((point) => ({ keyword: "x", point, zoom: 14 })));
     await expect(promise).rejects.toBeInstanceOf(DataForSeoError);
-    // 11 échecs suffisent (2 tentatives chacun, concurrence 4) : bien moins que 2 × 49 appels
+    // Un échec de plus que la tolérance suffit (2 tentatives chacun, concurrence 4) : bien moins que 2 × 49 appels
     expect(calls.length).toBeLessThan(2 * 49);
-    expect(calls.length).toBeGreaterThanOrEqual(11);
+    expect(calls.length).toBeGreaterThanOrEqual(GOOGLE_SCAN_MAX_MISSING_POINTS + 1);
   });
 
   it("task_post : jamais de nouvelle tentative sur 5xx ni sur erreur réseau (la tâche a pu être créée et facturée)", async () => {
@@ -517,15 +541,19 @@ describe("createLocalSearchProvider et mock", () => {
     expect(createLocalSearchProvider({} as NodeJS.ProcessEnv).mode).toBe("mock");
   });
 
-  it("mock : relevé déterministe de 49 points, fiche, tâche d'avis terminée immédiatement", async () => {
+  it("mock : relevé déterministe en cercles, fiches avec adresse, fiche, tâche d'avis terminée immédiatement", async () => {
     const provider = new MockLocalSearchProvider({ placeId: "mock-own", cid: null, title: "Votre cabinet" });
-    const points = gridPoints({ lat: 43.9289, lng: 2.1464 }, 5);
+    const points = ringPoints({ lat: 43.9289, lng: 2.1464 }, 5);
     const inputs = points.map((point) => ({ keyword: "sophrologue albi", point, zoom: 14, depth: 20 }));
     const a = await provider.mapsSearch(inputs);
     const b = await provider.mapsSearch(inputs);
     expect(a.data).toEqual(b.data);
-    expect(a.data).toHaveLength(49);
+    expect(a.data).toHaveLength(GOOGLE_SCAN_POINTS);
     expect(a.costUsd).toBe(0);
+    // Les concurrents de démonstration portent une adresse, jamais de photo ; le cabinet est en tête chez lui
+    const competitors = a.data.flatMap((listings) => listings ?? []).filter((l) => l.placeId !== "mock-own");
+    expect(competitors.every((l) => typeof l.address === "string" && l.image === null)).toBe(true);
+    expect(a.data[0]!.find((l) => l.placeId === "mock-own")?.rank).toBe(1);
     const info = await provider.businessInfo({ placeId: "mock-own", cid: null, title: "Votre cabinet", near: null });
     expect(info.data?.source).toBe("mock");
     const task = await provider.postReviewsTask({ placeId: "mock-own", cid: null, near: null, depth: 50 });

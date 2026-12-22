@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { ClipboardCheck, MapPinned, Megaphone, Star, type LucideIcon, type LucideProps } from "lucide-react";
 import { Badge, PageHeader, SECTIONS, Stagger, TabPanel, Tabs, type TabItem } from "@/components/ds";
 import type { GoogleProfileData } from "@/lib/google/data";
+import { googleListingUrl } from "@/lib/google/listing";
 import type { SocialSwatch } from "@/lib/social/render/theme";
 import { AuditTab } from "./audit-tab";
 import { LinkCard } from "./link-card";
@@ -56,6 +57,8 @@ export function GoogleClient({
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const monthParam = `${calendar.year}-${String(calendar.month).padStart(2, "0")}`;
   const linked = Boolean(data.linked);
+  // Votre fiche telle que Google l'affiche : le nom de la dernière lecture, sinon celui de la fiche reliée
+  const ownName = data.latestAudit?.snapshot.title ?? data.linked?.name ?? siteName;
 
   function select(next: GoogleTab) {
     setTab(next);
@@ -131,10 +134,12 @@ export function GoogleClient({
               scanUsage={data.scanUsage}
               budget={data.budget}
               own={{
-                name: data.latestAudit?.snapshot.title ?? data.linked?.name ?? siteName,
+                name: ownName,
+                address: data.latestAudit?.snapshot.address ?? data.linked?.address ?? null,
                 rating: data.latestAudit?.snapshot.rating ?? data.linked?.rating ?? null,
                 votes: data.latestAudit?.snapshot.votes ?? data.linked?.reviewCount ?? null,
-                photos: data.latestAudit?.snapshot.totalPhotos ?? null,
+                image: data.latestAudit?.snapshot.mainImage ?? null,
+                googleUrl: googleListingUrl(ownName, data.linked?.placeId),
               }}
               searchVisibility={data.searchVisibility}
               onLinkRequest={focusLinkSearch}

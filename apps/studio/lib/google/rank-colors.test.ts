@@ -17,14 +17,14 @@ describe("rankColor", () => {
     for (const [rank, color] of RANK_COLOR_STOPS) expect(rankColor(rank)).toBe(color);
   });
 
-  it("interpole entre deux paliers (2 = entre émeraude et vert)", () => {
+  it("interpole entre deux paliers (2 = entre les deux verts)", () => {
     const between = rankColor(2);
     expect(between).not.toBe(rankColor(1));
     expect(between).not.toBe(rankColor(3));
     expect(between).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it("gris neutre pour une fiche absente, un rang invalide ou nul", () => {
+  it("bordeaux pour une fiche absente, un rang invalide ou nul", () => {
     expect(rankColor(null)).toBe(RANK_NONE_COLOR);
     expect(rankColor(0)).toBe(RANK_NONE_COLOR);
     expect(rankColor(Number.NaN)).toBe(RANK_NONE_COLOR);
@@ -57,13 +57,17 @@ describe("rankInk", () => {
     }
   });
 
-  it("encre claire sur l'émeraude et les rouges, sombre sur le vert vif et les oranges", () => {
+  it("encre claire sur le vert de la 1re place, sombre sur le vert vif, les oranges et les rouges", () => {
     expect(rankInk(1)).toBe("light");
     expect(rankInk(3)).toBe("dark");
     expect(rankInk(4)).toBe("dark");
     expect(rankInk(10)).toBe("dark");
-    expect(rankInk(11)).toBe("light");
-    expect(rankInk(20)).toBe("light");
+    expect(rankInk(11)).toBe("dark");
+    expect(rankInk(20)).toBe("dark");
+  });
+
+  it("au-delà de la 20e place : le bordeaux porte un chiffre blanc bien lisible", () => {
+    expect(contrastRatio(RANK_INK_LIGHT, RANK_NONE_COLOR)).toBeGreaterThanOrEqual(7);
   });
 
   it("le blanc seul ne suffisait pas sur l'orange (ce que l'encre sombre corrige)", () => {
@@ -74,8 +78,8 @@ describe("rankInk", () => {
 describe("rankGradientCss", () => {
   it("place les paliers de 0 % (1re) à 100 % (20e)", () => {
     const css = rankGradientCss();
-    expect(css.startsWith("linear-gradient(90deg, #047857 0%")).toBe(true);
-    expect(css.endsWith("#9f1239 100%)")).toBe(true);
+    expect(css.startsWith("linear-gradient(90deg, #15803d 0%")).toBe(true);
+    expect(css.endsWith("#ef4444 100%)")).toBe(true);
     expect(css).toContain("#16a34a 11%");
   });
 });
