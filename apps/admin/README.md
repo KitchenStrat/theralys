@@ -11,7 +11,14 @@ clients et des publications.
   (`lib/api-usage.ts`, migration 0008).
 - `app/(dashboard)/crm/` et `lib/crm/` — le CRM, ouvert à l'admin (tout) et
   aux commerciaux (leurs propres prospects : la portée est dans chaque
-  requête, `lib/crm/scope.ts`). `app/(dashboard)/equipe/` — comptes et
+  requête, `lib/crm/scope.ts`). Un commercial n'y lit le nom de personne
+  d'autre que le sien (`lib/crm/privacy.ts`) : sur une fiche reprise à un
+  collègue, l'historique reste mais ses lignes sont signées « un autre
+  commercial » (« votre responsable » pour l'admin) ; dans la base de
+  questions, commune, la question d'un collègue ne porte pas son nom ; et la
+  fiche qu'il reçoit ne transporte pas les rattachements que seul l'admin
+  gère (liste importée, demande d'origine, site relié — `forSales`).
+  `app/(dashboard)/equipe/` — comptes et
   activité des commerciaux, admin seulement. `app/invitation/` — page publique
   où un commercial choisit son mot de passe. Détail dans le README racine.
   Les treize cases du pipeline et celles qui demandent une date sont dans

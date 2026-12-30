@@ -70,8 +70,8 @@ export default async function CrmPage({ searchParams }: { searchParams: SearchPa
   // Un abonnement résilié fait passer son client en « Résiliation »
   await syncChurnedContacts(db, viewer).catch((error) => console.error(`[crm] résiliations non reprises : ${error instanceof Error ? error.message.slice(0, 160) : "erreur"}`));
   const parsed = parseFilters(await searchParams);
-  // Le filtre « Commercial » n'existe que pour l'admin
-  const filters = admin ? parsed : { ...parsed, owner: "" };
+  // Les filtres « Commercial » et « Liste importée » n'existent que pour l'admin
+  const filters = admin ? parsed : { ...parsed, owner: "", importId: "" };
   const now = new Date();
   const [kpis, facets, summary, list, columns, reps, knowledge] = await Promise.all([
     loadKpis(db, viewer, now),

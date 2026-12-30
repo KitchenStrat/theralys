@@ -6,7 +6,7 @@
  * Réservé au serveur. Le calcul est dans `dashboard-stats.ts`.
  */
 
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { crmActivities, crmContacts, subscriptions, type Database } from "@theralys/db";
 import type { CrmViewer } from "./access";
 import type { PortfolioRow } from "./dashboard-stats";
@@ -28,8 +28,12 @@ const SIGNED_LABELS = [STAGE_META.won.label, "Client"];
  * l'équipe. La portée d'un commercial est dans la requête : il ne lit que
  * ses fiches, quoi que dise l'adresse.
  */
+export function portfolioScope(viewer: CrmViewer, owner: string | null): SQL | undefined {
+  const chosen = viewer.role === "admin" && owner ? (owner === UNASSIGNED ? isNull(crmContacts.ownerId) : eq(crmContacts.ownerId, owner)) : undefined;
+  return and(NOT_TRASHED, visibleTo(viewer), chosen, inArray(crmContacts.stage, ["won", "churned"]));
+}
+
 export async function loadPortfolio(db: Pick<Database, "select">, viewer: CrmViewer, owner: string | null): Promise<PortfolioRow[]> {
-  const scope = viewer.role === "admin" && owner ? (owner === UNASSIGNED ? isNull(crmContacts.ownerId) : eq(crmContacts.ownerId, owner)) : undefined;
   const rows = await db
     .select({
       id: crmContacts.id,
@@ -50,7 +54,7 @@ export async function loadPortfolio(db: Pick<Database, "select">, viewer: CrmVie
     })
     .from(crmContacts)
     .leftJoin(subscriptions, eq(subscriptions.siteId, crmContacts.siteId))
-    .where(and(NOT_TRASHED, visibleTo(viewer), scope, inArray(crmContacts.stage, ["won", "churned"])))
+    .where(portfolioScope(viewer, owner))
     .orderBy(desc(crmContacts.stageChangedAt))
     .limit(PORTFOLIO_LIMIT);
   if (rows.length === 0) return [];

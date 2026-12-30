@@ -364,7 +364,11 @@ dégradé par section, un seul accent chaud.
     tâches. Il ne supprime rien, n&apos;importe ni n&apos;exporte, ne voit ni la
     corbeille ni les listes, n&apos;attribue aucune fiche et ne crée pas de démo.
     Un doublon chez un collègue bloque la création sans rien révéler de la
-    fiche.
+    fiche. Son espace ne nomme personne d&apos;autre que lui : sur une fiche
+    reprise à un collègue, l&apos;historique reste (c&apos;est la mémoire de la
+    relation) mais ses lignes sont signées « un autre commercial », celles de
+    l&apos;admin « votre responsable » ; la base de questions, commune, ne dit pas
+    quel collègue a posé une question (`lib/crm/privacy.ts`).
   - **Invitation** : l&apos;admin crée le compte (nom, e-mail) et reçoit un lien à
     transmettre lui-même (aucun e-mail n&apos;est envoyé). Le lien est signé avec
     `AUTH_SECRET`, vaut 7 jours et ne sert qu&apos;une fois : il porte l&apos;empreinte

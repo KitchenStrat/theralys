@@ -14,6 +14,7 @@ import type { CrmViewer } from "./access";
 import { PAGE_SIZE, PIPELINE_COLUMN_LIMIT, UNASSIGNED, parisDayBounds, parisMonthStart, type CrmFilters } from "./filters";
 import { CRM_STAGES, LEGACY_STAGES, OPEN_STAGES, STAGE_META, TRASH_PREFIX, contactMonthlyValue, stageFromLeadStatus, type CrmStage } from "./model";
 import { cleanMultiline, cleanText, departmentOf, normalizeEmail, normalizePhone, splitFullName } from "./normalize";
+import { activityBodyFor, authorIdFor, authorLabel } from "./privacy";
 import { contactVisibleTo, visibleTo } from "./scope";
 import { NOT_TRASHED, trashCount } from "./trash";
 
@@ -423,7 +424,13 @@ export async function loadKpis(db: Database, viewer: CrmViewer, now: Date): Prom
 
 // ─── Fiche ───────────────────────────────────────────────────────────────────
 
-/** Une ligne d'historique et le nom de la personne qui l'a inscrite (null : avant le suivi des auteurs, ou compte supprimé). */
+/**
+ * Une ligne d'historique et la personne qui l'a inscrite (null : avant le
+ * suivi des auteurs, ou compte supprimé). Pour un commercial, `authorName`
+ * n'est un nom que pour ses propres lignes : celles d'un autre portent son
+ * rôle (« un autre commercial », « votre responsable »), et `authorId` y est
+ * vide (cf. `privacy.ts`).
+ */
 export type ContactActivity = CrmActivity & { authorName: string | null };
 
 export type ContactDetail = {
@@ -435,13 +442,32 @@ export type ContactDetail = {
   ownerName: string | null;
 };
 
-/** La fiche d'un prospect, si la personne a le droit de la voir : celle d'un autre est introuvable pour un commercial. */
+/**
+ * La fiche telle qu'un commercial la reçoit : tout ce qu'il travaille, sans
+ * les rattachements internes que seul l'admin gère (liste importée, demande
+ * d'origine, fiche praticien, site relié).
+ */
+export function forSales(contact: CrmContact): CrmContact {
+  return { ...contact, importId: null, leadId: null, prospectId: null, siteId: null };
+}
+
+/**
+ * La fiche d'un prospect, si la personne a le droit de la voir : celle d'un
+ * autre est introuvable pour un commercial. Sa propre fiche ne lui apporte
+ * que ce qui est à lui : l'historique y est complet (c'est la mémoire de la
+ * relation), mais les lignes écrites par d'autres n'en donnent ni le nom ni
+ * l'identifiant ; la liste importée et le site relié, affaires de l'admin,
+ * ne sont lus que pour l'admin.
+ */
 export async function loadContact(db: Database, viewer: CrmViewer, id: string): Promise<ContactDetail | null> {
-  const [contact] = await db.select().from(crmContacts).where(contactVisibleTo(viewer, id)).limit(1);
-  if (!contact) return null;
+  const [found] = await db.select().from(crmContacts).where(contactVisibleTo(viewer, id)).limit(1);
+  if (!found) return null;
+  const admin = viewer.role === "admin";
+  // Liste importée, demande d'origine, fiche praticien et site relié : des rattachements que seul l'admin gère
+  const contact = admin ? found : forSales(found);
   const [activities, siteRows, importRows, ownerRows] = await Promise.all([
     db
-      .select({ activity: crmActivities, authorName: users.name })
+      .select({ activity: crmActivities, authorName: users.name, authorRole: users.role })
       .from(crmActivities)
       .leftJoin(users, eq(users.id, crmActivities.authorId))
       .where(eq(crmActivities.contactId, id))
@@ -451,12 +477,19 @@ export async function loadContact(db: Database, viewer: CrmViewer, id: string): 
     contact.importId ? db.select({ filename: crmImports.filename }).from(crmImports).where(eq(crmImports.id, contact.importId)).limit(1) : Promise.resolve([]),
     contact.ownerId ? db.select({ name: users.name }).from(users).where(eq(users.id, contact.ownerId)).limit(1) : Promise.resolve([]),
   ]);
+  // Pour un commercial, le propriétaire de la fiche, c'est lui : son nom sert à reconnaître ses propres attributions
+  const ownerName = ownerRows[0]?.name ?? null;
   return {
     contact,
-    activities: activities.map(({ activity, authorName }) => ({ ...activity, authorName })),
+    activities: activities.map(({ activity, authorName, authorRole }) => ({
+      ...activity,
+      body: activityBodyFor(viewer, activity, ownerName),
+      authorId: authorIdFor(viewer, activity.authorId),
+      authorName: authorLabel(viewer, { id: activity.authorId, name: authorName, role: authorRole }),
+    })),
     site: siteRows[0] ?? null,
     importName: importRows[0]?.filename ?? null,
-    ownerName: ownerRows[0]?.name ?? null,
+    ownerName,
   };
 }
 

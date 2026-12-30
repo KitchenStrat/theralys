@@ -10,6 +10,7 @@ import { and, desc, eq, gte, ilike, or, sql, type SQL } from "drizzle-orm";
 import { crmKnowledge, crmKnowledgeAsks, users, type CrmKnowledgeEntry, type Database } from "@theralys/db";
 import { isMissingSchemaError } from "@/lib/pg-errors";
 import type { CrmViewer } from "../access";
+import { knowledgeAuthorFor } from "../privacy";
 import {
   KNOWLEDGE_CATEGORIES,
   closest,
@@ -54,7 +55,11 @@ export type KnowledgeRow = {
   details: string;
   status: KnowledgeStatus;
   askedCount: number;
-  /** Qui l'a posée en premier (null : compte supprimé) */
+  /**
+   * Qui l'a posée en premier (null : compte supprimé). Pour un commercial :
+   * son nom si c'est lui, « votre responsable » pour une fiche de l'admin,
+   * rien pour la question d'un collègue (cf. `privacy.ts`).
+   */
   authorName: string | null;
   lastAskedAt: string;
   createdAt: string;
@@ -98,23 +103,23 @@ export async function listKnowledge(db: Reader, viewer: CrmViewer, filters: Know
   if (filters.status) conditions.push(eq(crmKnowledge.status, filters.status));
   if (filters.mine) conditions.push(askedBy(viewer.id));
   const rows = await db
-    .select({ entry: crmKnowledge, authorName: users.name, mine: askedBy(viewer.id) })
+    .select({ entry: crmKnowledge, authorName: users.name, authorRole: users.role, mine: askedBy(viewer.id) })
     .from(crmKnowledge)
     .leftJoin(users, eq(users.id, crmKnowledge.authorId))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(...(filters.sort === "recent" ? [desc(crmKnowledge.lastAskedAt)] : [desc(crmKnowledge.askedCount), desc(crmKnowledge.lastAskedAt)]))
     .limit(KNOWLEDGE_PAGE_LIMIT);
-  return rows.map((row) => toKnowledgeRow(row.entry, { authorName: row.authorName, mine: Boolean(row.mine) }));
+  return rows.map((row) => toKnowledgeRow(row.entry, { authorName: knowledgeAuthorFor(viewer, { id: row.entry.authorId, name: row.authorName, role: row.authorRole }), mine: Boolean(row.mine) }));
 }
 
 export async function getKnowledgeRow(db: Reader, viewer: CrmViewer, id: string): Promise<KnowledgeRow | null> {
   const [row] = await db
-    .select({ entry: crmKnowledge, authorName: users.name, mine: askedBy(viewer.id) })
+    .select({ entry: crmKnowledge, authorName: users.name, authorRole: users.role, mine: askedBy(viewer.id) })
     .from(crmKnowledge)
     .leftJoin(users, eq(users.id, crmKnowledge.authorId))
     .where(eq(crmKnowledge.id, id))
     .limit(1);
-  return row ? toKnowledgeRow(row.entry, { authorName: row.authorName, mine: Boolean(row.mine) }) : null;
+  return row ? toKnowledgeRow(row.entry, { authorName: knowledgeAuthorFor(viewer, { id: row.entry.authorId, name: row.authorName, role: row.authorRole }), mine: Boolean(row.mine) }) : null;
 }
 
 export type KnowledgeCounts = {

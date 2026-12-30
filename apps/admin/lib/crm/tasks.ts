@@ -63,7 +63,7 @@ function toItem(row: Row): TaskItem {
  * `owner` (admin seulement) : un commercial, `UNASSIGNED` pour les fiches que
  * personne ne suit, ou rien pour toute l'équipe.
  */
-function scope(viewer: CrmViewer, owner: string | null) {
+export function taskScope(viewer: CrmViewer, owner: string | null) {
   const ownerScope = viewer.role === "admin" && owner ? (owner === UNASSIGNED ? isNull(crmContacts.ownerId) : eq(crmContacts.ownerId, owner)) : undefined;
   return and(eq(crmActivities.kind, "task"), NOT_TRASHED, visibleTo(viewer), ownerScope);
 }
@@ -73,7 +73,7 @@ const tasks = (db: Reader) => db.select(COLUMNS).from(crmActivities).innerJoin(c
 /** Tâches à faire, la plus ancienne échéance d'abord. */
 export async function loadOpenTasks(db: Reader, viewer: CrmViewer, owner: string | null): Promise<TaskItem[]> {
   const rows = await tasks(db)
-    .where(and(scope(viewer, owner), isNull(crmActivities.doneAt)))
+    .where(and(taskScope(viewer, owner), isNull(crmActivities.doneAt)))
     .orderBy(sql`${crmActivities.dueAt} asc nulls last`, asc(crmActivities.createdAt))
     .limit(OPEN_TASKS_LIMIT);
   return rows.map(toItem);
@@ -82,7 +82,7 @@ export async function loadOpenTasks(db: Reader, viewer: CrmViewer, owner: string
 /** Tâches faites, la dernière cochée d'abord. */
 export async function loadDoneTasks(db: Reader, viewer: CrmViewer, owner: string | null): Promise<TaskItem[]> {
   const rows = await tasks(db)
-    .where(and(scope(viewer, owner), isNotNull(crmActivities.doneAt)))
+    .where(and(taskScope(viewer, owner), isNotNull(crmActivities.doneAt)))
     .orderBy(desc(crmActivities.doneAt))
     .limit(DONE_TASKS_LIMIT);
   return rows.map(toItem);
@@ -94,14 +94,14 @@ export async function countDoneTasks(db: Reader, viewer: CrmViewer, owner: strin
     .select({ total: sql<number>`count(*)::int` })
     .from(crmActivities)
     .innerJoin(crmContacts, eq(crmContacts.id, crmActivities.contactId))
-    .where(and(scope(viewer, owner), isNotNull(crmActivities.doneAt)));
+    .where(and(taskScope(viewer, owner), isNotNull(crmActivities.doneAt)));
   return row?.total ?? 0;
 }
 
 /** Tâches, faites ou non, dont l'échéance tombe entre deux instants : celles d'un mois de calendrier. */
 export async function loadTasksBetween(db: Reader, viewer: CrmViewer, owner: string | null, from: Date, to: Date): Promise<TaskItem[]> {
   const rows = await tasks(db)
-    .where(and(scope(viewer, owner), gte(crmActivities.dueAt, from), lt(crmActivities.dueAt, to)))
+    .where(and(taskScope(viewer, owner), gte(crmActivities.dueAt, from), lt(crmActivities.dueAt, to)))
     .orderBy(asc(crmActivities.dueAt), asc(crmActivities.createdAt))
     .limit(MONTH_TASKS_LIMIT);
   return rows.map(toItem);

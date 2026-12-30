@@ -10,6 +10,7 @@ import { isMissingColumnError } from "@/lib/pg-errors";
 import type { CrmViewer } from "./access";
 import { STAGE_META, STAGE_SCHEDULE, STAGE_TASKS, isContactKind, isTrashed, stageOf, type ContactDraft, type CrmStage } from "./model";
 import { cleanText, dedupeKeys, fold, normalizeTags } from "./normalize";
+import { ASSIGNED_PREFIX } from "./privacy";
 import { contactVisibleTo, visibleTo } from "./scope";
 import { NOT_TRASHED } from "./trash";
 
@@ -153,7 +154,7 @@ export async function recordActivity(db: Executor, viewer: CrmViewer, contact: P
 
 type Owner = { id: string; name: string };
 
-const assignmentNote = (owner: Owner | null) => (owner ? `Attribué à ${cleanText(owner.name, 120)}` : "Attribution retirée");
+const assignmentNote = (owner: Owner | null) => (owner ? `${ASSIGNED_PREFIX}${cleanText(owner.name, 120)}` : "Attribution retirée");
 
 /**
  * Attribue des fiches à un commercial (ou à personne) et l'inscrit dans leur
